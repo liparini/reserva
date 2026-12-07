@@ -258,7 +258,8 @@ add('CD',252,256,'DUPLO');add('CD',257,257,'CASAL');
 const TYPES=['CASAL','DUPLO','DUPLO (SÓ VENTILA)','TRIPLO','FAMILIAR','MASTER','DEFICIENTE'];
 const BASE_TIPO={};ROOMS.forEach(r=>BASE_TIPO[r.n]=r.tipo);
 const LS_T='hotel-tipos-v1',LS_I='hotel-individuais-v1';
-let TIPOS_ED={},IND_LOC={};
+let TIPOS_ED={},IND_LOC={},CHE_LOC={};
+try{CHE_LOC=JSON.parse(localStorage.getItem('hotel-chegadas-v1')||'{}')}catch(e){}
 try{TIPOS_ED=JSON.parse(localStorage.getItem(LS_T)||'{}')}catch(e){}
 try{IND_LOC=JSON.parse(localStorage.getItem(LS_I)||'{}')}catch(e){}
 const BY_TYPE={};
@@ -344,7 +345,7 @@ function apiErr(r){
   return new Error(m[r.error]||r.mensagem||'Erro no servidor.');
 }
 async function save(id,data){
-  IND_LOC[id]=data.individuais||[];try{localStorage.setItem(LS_I,JSON.stringify(IND_LOC))}catch(e){}
+  IND_LOC[id]=data.individuais||[];CHE_LOC[id]=data.chegou||'';try{localStorage.setItem(LS_I,JSON.stringify(IND_LOC));localStorage.setItem('hotel-chegadas-v1',JSON.stringify(CHE_LOC))}catch(e){}
   if(CONFIG.API_URL){
     const r=await api('save',{senha:authPwd,reserva:{id,...data}});
     if(r.reservas){reservas=r.reservas;store.quando=new Date()}
@@ -466,7 +467,7 @@ const pct=x=>Math.round(x*100)+'%';
 
 /* ---------- Render ---------- */
 function render(){
-  reservas.forEach(r=>{if(!Array.isArray(r.individuais))r.individuais=IND_LOC[r.id]||[]});
+  reservas.forEach(r=>{if(!Array.isArray(r.individuais))r.individuais=IND_LOC[r.id]||[];if(r.chegou===undefined||r.chegou===null)r.chegou=CHE_LOC[r.id]||''});
   $('#toolbar').innerHTML=toolbarHTML();
   $('#view').innerHTML=viewHTML();
   document.querySelectorAll('#tabs button').forEach(b=>b.setAttribute('aria-selected',b.dataset.v===state.tab));
@@ -583,9 +584,10 @@ function listItems(){
   if(!rs.length)return `<div class="empty"><b>Nenhuma reserva ${state.todas?'encontrada':'neste período'}</b>${reservas.length?'Mude o período, o tipo ou a busca.':'Clique em “Nova reserva” para cadastrar a primeira.'}</div>`;
   const nq=rs.reduce((a,r)=>a+(r.quartos||[]).length,0);
   return `<p class="muted" style="margin:0 0 4px">${rs.length} ${plural(rs.length,'reserva','reservas')} · ${nq} ${plural(nq,'quarto','quartos')}</p>`+rs.map(r=>{
-    const nn=diff(r.in,r.out),dd=nn,now=r.in<=t&&r.out>t,next=r.in>t;
+    const nn=diff(r.in,r.out),dd=nn,now=r.in<=t&&r.out>t,next=r.in>t,hosp=!!r.chegou&&r.out>t;
     const confirm=state.del===r.id;
-    return `<article class="res"><div class="res-main"><strong class="nm">${esc(r.hospede)}</strong>${now||next?'<span class="tag next">Reservado</span>':''}
+    const cb=r.out<=t?'':r.chegou?`<button class="btn sm" data-act="chegadesf" data-id="${esc(r.id)}">Desfazer chegada</button>`:`<button class="btn sm primary" data-act="chegou" data-id="${esc(r.id)}">Marcar chegada</button>`;
+    return `<article class="res"><div class="res-main"><strong class="nm">${esc(r.hospede)}</strong>${hosp?'<span class="tag now">Hospedado</span>':now||next?'<span class="tag next">Reservado</span>':''}
       <div class="hl"><span class="hi dt">Reservado para o dia <b>${fmt(r.in)}</b> às 12h · saída em <b>${fmt(r.out)}</b> às 12h</span></div>
       <div class="hl"><span class="hi">${dd} ${plural(dd,'diária','diárias')}</span></div>
       <div class="hl">${groupRooms(r)}</div>
@@ -594,7 +596,7 @@ function listItems(){
       ${r.tel?`<div class="line">Telefone: ${esc(r.tel)}</div>`:''}
       ${r.obs?`<div class="line"><b>Observação:</b> ${esc(r.obs)}</div>`:''}</div>
       <div class="res-act">${confirm?`<button class="btn sm danger" data-act="delok" data-id="${esc(r.id)}">Confirmar exclusão</button><button class="btn sm" data-act="delno">Cancelar</button>`
-        :`<button class="btn sm" data-act="edit" data-id="${esc(r.id)}">Editar</button><button class="btn sm" data-act="del" data-id="${esc(r.id)}">Excluir</button>`}</div></article>`;
+        :`${cb}<button class="btn sm" data-act="edit" data-id="${esc(r.id)}">Editar</button><button class="btn sm" data-act="del" data-id="${esc(r.id)}">Excluir</button>`}</div></article>`;
   }).join('');
 }
 function reservasHTML(){
@@ -713,7 +715,7 @@ async function submitForm(ev){
   if(valor!==null&&(!isFinite(valor)||valor<0)){err.textContent='Informe um valor válido, por exemplo 450,00.';$('#f-valor').focus();return}
   const old=reservas.find(r=>r.id===form.id);
   const data={hospede:nome,tel:form.tel.trim(),in:form.in,out:form.out,obs:(form.obs||'').trim(),valor,pagamento:form.pagamento||'',preferido:+form.preferido||null,quartos:form.quartos.slice().sort((a,b)=>a-b),individuais:form.ind.filter(n=>form.quartos.includes(n)&&ROOM_MAP[n]&&isDuplo(ROOM_MAP[n].tipo)).sort((a,b)=>a-b),
-    criadoEm:(old&&old.criadoEm)||new Date().toISOString(),atualizadoEm:new Date().toISOString()};
+    chegou:(old&&old.chegou)||'',criadoEm:(old&&old.criadoEm)||new Date().toISOString(),atualizadoEm:new Date().toISOString()};
   const btn=ev.submitter,txt=btn?btn.textContent:'';if(btn){btn.disabled=true;btn.textContent='Salvando…'}
   try{await save(form.id||newId(),data);state.date=data.in;closeForm();render();aviso('Reserva salva.')}
   catch(e){err.textContent=(e&&e.message)||'Não foi possível salvar.';if(btn){btn.disabled=false;btn.textContent=txt}}
@@ -735,6 +737,7 @@ document.addEventListener('click',ev=>{
   else if(a==='edit'){const id=b.dataset.id;protegido('Senha para editar a reserva',()=>{const r=reservas.find(x=>x.id===id);if(r)openForm(r)});return}
   else if(a==='modo'){const n=+b.dataset.n,i=form.ind.indexOf(n);if(b.dataset.v==='ind'){if(i<0)form.ind.push(n)}else if(i>=0)form.ind.splice(i,1);renderPicker();return}
   else if(a==='tiporeset'){protegido('Senha para restaurar os tipos',()=>{TIPOS_ED={};tiposSave();applyTipos();render();aviso('Tipos originais restaurados.')});return}
+  else if(a==='chegou'||a==='chegadesf'){const id=b.dataset.id,on=a==='chegou';protegido(on?'Senha para registrar a chegada':'Senha para desfazer a chegada',async()=>{const r=reservas.find(x=>x.id===id);if(!r)return;const {id:_i,...d}=r;d.chegou=on?new Date().toISOString():'';d.atualizadoEm=new Date().toISOString();try{await save(id,d);aviso(on?'Chegada registrada: reserva marcada como hospedado.':'Chegada desfeita.')}catch(e){aviso(e.message)}});return}
   else if(a==='del')state.del=b.dataset.id;
   else if(a==='delno')state.del=null;
   else if(a==='delok'){const id=b.dataset.id;protegido('Senha para excluir a reserva',async p=>{try{await remove(id,p);aviso('Reserva excluída.')}catch(e){aviso(e.message)}state.del=null;render()});return}
