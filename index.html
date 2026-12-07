@@ -192,6 +192,7 @@ td.free.none{color:var(--bad)}
 .chip.on{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
 .chip:disabled{text-decoration:line-through;color:var(--muted);background:var(--surface-2);cursor:not-allowed;opacity:.7}
 
+.vrow{display:flex;align-items:center;gap:10px;margin-top:6px}.vrow b{min-width:38px;font-family:var(--f-head)}
 #pw .scrim{z-index:60}
 .sync{font:inherit;font-size:.78rem;cursor:pointer}
 .dlg{position:fixed;z-index:61;left:50%;top:50%;transform:translate(-50%,-50%);width:min(380px,calc(100% - 32px));background:var(--surface);border-radius:14px;box-shadow:var(--shadow);padding:20px;display:flex;flex-direction:column;gap:12px}
@@ -220,6 +221,7 @@ td.free.none{color:var(--bad)}
     <button role="tab" data-act="tab" data-v="painel">Disponibilidade</button>
     <button role="tab" data-act="tab" data-v="reservas">Reservas</button>
     <button role="tab" data-act="tab" data-v="mapa">Mapa de quartos</button>
+    <button role="tab" data-act="tab" data-v="quartos">Tipos de quartos</button>
   </nav>
   <div class="toolbar" id="toolbar"></div>
   <main id="view"></main>
@@ -254,7 +256,26 @@ add('CE',242,242,'FAMILIAR');add('CE',243,244,'MASTER');add('CE',245,245,'CASAL'
 add('CD',246,247,'CASAL');add('CD',248,248,'MASTER');add('CD',249,250,'CASAL');add('CD',251,251,'DUPLO (SÓ VENTILA)');
 add('CD',252,256,'DUPLO');add('CD',257,257,'CASAL');
 const TYPES=['CASAL','DUPLO','DUPLO (SÓ VENTILA)','TRIPLO','FAMILIAR','MASTER','DEFICIENTE'];
-const BY_TYPE={};TYPES.forEach(t=>BY_TYPE[t]=ROOMS.filter(r=>r.tipo===t));
+const BASE_TIPO={};ROOMS.forEach(r=>BASE_TIPO[r.n]=r.tipo);
+const LS_T='hotel-tipos-v1',LS_I='hotel-individuais-v1';
+let TIPOS_ED={},IND_LOC={};
+try{TIPOS_ED=JSON.parse(localStorage.getItem(LS_T)||'{}')}catch(e){}
+try{IND_LOC=JSON.parse(localStorage.getItem(LS_I)||'{}')}catch(e){}
+const BY_TYPE={};
+function applyTipos(){
+  ROOMS.forEach(r=>{const t=TIPOS_ED[r.n];r.tipo=t&&TYPES.includes(t)?t:BASE_TIPO[r.n]});
+  TYPES.forEach(t=>BY_TYPE[t]=ROOMS.filter(r=>r.tipo===t));
+}
+applyTipos();
+const isDuplo=t=>t==='DUPLO'||t==='DUPLO (SÓ VENTILA)';
+const modoLabel=(t,ind)=>ind&&isDuplo(t)?t.replace('DUPLO','INDIVIDUAL'):t;
+function tiposSave(){try{localStorage.setItem(LS_T,JSON.stringify(TIPOS_ED))}catch(e){}}
+function setTipo(n,t){
+  return protegido('Senha para alterar o tipo do quarto',()=>{
+    if(t===BASE_TIPO[n])delete TIPOS_ED[n];else TIPOS_ED[n]=t;
+    tiposSave();applyTipos();render();aviso('Quarto '+n+' agora é '+t+'.');
+  }).then(()=>render());
+}
 const ROOM_MAP={};ROOMS.forEach(r=>ROOM_MAP[r.n]=r);
 document.getElementById('sub').textContent=ROOMS.length+' quartos · '+TYPES.length+' tipos · 4 alas';
 
@@ -323,6 +344,7 @@ function apiErr(r){
   return new Error(m[r.error]||r.mensagem||'Erro no servidor.');
 }
 async function save(id,data){
+  IND_LOC[id]=data.individuais||[];try{localStorage.setItem(LS_I,JSON.stringify(IND_LOC))}catch(e){}
   if(CONFIG.API_URL){
     const r=await api('save',{senha:authPwd,reserva:{id,...data}});
     if(r.reservas){reservas=r.reservas;store.quando=new Date()}
@@ -444,6 +466,7 @@ const pct=x=>Math.round(x*100)+'%';
 
 /* ---------- Render ---------- */
 function render(){
+  reservas.forEach(r=>{if(!Array.isArray(r.individuais))r.individuais=IND_LOC[r.id]||[]});
   $('#toolbar').innerHTML=toolbarHTML();
   $('#view').innerHTML=viewHTML();
   document.querySelectorAll('#tabs button').forEach(b=>b.setAttribute('aria-selected',b.dataset.v===state.tab));
@@ -453,6 +476,7 @@ function render(){
 }
 function effP(){return state.tab==='mapa'?'mes':state.period}
 function toolbarHTML(){
+  if(state.tab==='quartos')return '';
   const p=effP();
   const seg=state.tab==='mapa'?'':`<div class="seg" role="group" aria-label="Período">${[['dia','Dia'],['semana','Semana'],['mes','Mês'],['ano','Ano']].map(([v,l])=>`<button data-act="period" data-v="${v}" aria-pressed="${state.period===v}">${l}</button>`).join('')}</div>`;
   return `${seg}
@@ -465,9 +489,24 @@ function toolbarHTML(){
 function viewHTML(){
   if(state.tab==='reservas')return reservasHTML();
   if(state.tab==='mapa')return mapaHTML();
+  if(state.tab==='quartos')return quartosHTML();
   return painelHTML();
 }
 
+function quartosHTML(){
+  const ed=Object.keys(TIPOS_ED).length;
+  let h=`<section class="panel"><h2>Tipo de cada quarto <small>mude quando o quarto for reaproveitado (ex.: de casal para duplo)</small></h2>
+  <p class="note" style="margin:0 0 12px">A alteração vale para disponibilidade, mapa e reservas, e fica salva neste navegador. ${ed?'<button class="btn sm" data-act="tiporeset">Restaurar tipos originais</button>':''}</p>
+  <div class="scroll"><table><thead><tr><th>Quarto</th><th>Tipo atual</th><th>Tipo original</th></tr></thead><tbody>`;
+  Object.keys(ALAS).forEach(a=>{
+    h+=`<tr><td colspan="3" style="background:var(--surface-2);font-weight:700">${ALAS[a]}</td></tr>`;
+    ROOMS.filter(r=>r.ala===a).forEach(r=>{
+      const ch=r.tipo!==BASE_TIPO[r.n];
+      h+=`<tr><td><b>${r.n}</b></td><td><select class="rt" data-n="${r.n}" aria-label="Tipo do quarto ${r.n}">${TYPES.map(t=>`<option value="${t}"${r.tipo===t?' selected':''}>${t}</option>`).join('')}</select></td><td class="muted">${ch?esc(BASE_TIPO[r.n]):'—'}</td></tr>`;
+    });
+  });
+  return h+'</tbody></table></div></section>';
+}
 function painelHTML(){
   const p=state.period,S=stats(p,state.date,state.tipo),dia=p==='dia';
   const free=dia?S.total-S.reserved:S.total-S.peak;
@@ -500,7 +539,7 @@ function boardHTML(){
     h+=`<div class="board-type"><h3>${esc(t)}<span>${nf} ${plural(nf,'livre','livres')} de ${rs.length}</span></h3><div class="tiles">`;
     rs.forEach(r=>{
       const o=occ[r.n];
-      h+=o?`<button class="tile occ" data-act="edit" data-id="${esc(o.id)}" title="${esc(o.hospede)}"><b>${r.n}</b><span>${esc(o.hospede)}</span></button>`
+      h+=o?`<button class="tile occ" data-act="edit" data-id="${esc(o.id)}" title="${esc(o.hospede)}"><b>${r.n}</b><span>${esc(o.hospede)}${(o.individuais||[]).includes(r.n)&&isDuplo(r.tipo)?' · individual':''}</span></button>`
           :`<button class="tile" data-act="newat" data-n="${r.n}" data-d="${d}"><b>${r.n}</b><span>livre</span></button>`;
     });
     h+='</div></div>';
@@ -530,7 +569,7 @@ function chartHTML(S,p){
 
 /* ---- Reservas ---- */
 function groupRooms(r){
-  const g={};(r.quartos||[]).slice().sort((a,b)=>a-b).forEach(n=>{const t=ROOM_MAP[n]?ROOM_MAP[n].tipo:'?';(g[t]=g[t]||[]).push(n)});
+  const ind=new Set(r.individuais||[]),g={};(r.quartos||[]).slice().sort((a,b)=>a-b).forEach(n=>{const t=ROOM_MAP[n]?modoLabel(ROOM_MAP[n].tipo,ind.has(n)):'?';(g[t]=g[t]||[]).push(n)});
   return Object.keys(g).map(t=>`<span class="hi ty"><b>${g[t].length}×</b> ${esc(t)}</span>`).join('');
 }
 function listItems(){
@@ -546,7 +585,7 @@ function listItems(){
   return `<p class="muted" style="margin:0 0 4px">${rs.length} ${plural(rs.length,'reserva','reservas')} · ${nq} ${plural(nq,'quarto','quartos')}</p>`+rs.map(r=>{
     const nn=diff(r.in,r.out),dd=nn,now=r.in<=t&&r.out>t,next=r.in>t;
     const confirm=state.del===r.id;
-    return `<article class="res"><div class="res-main"><strong class="nm">${esc(r.hospede)}</strong>${now?'<span class="tag now">Hospedado</span>':next?'<span class="tag next">Reservado</span>':'<span class="tag">Concluída</span>'}
+    return `<article class="res"><div class="res-main"><strong class="nm">${esc(r.hospede)}</strong>${now||next?'<span class="tag next">Reservado</span>':''}
       <div class="hl"><span class="hi dt">Reservado para o dia <b>${fmt(r.in)}</b> às 12h · saída em <b>${fmt(r.out)}</b> às 12h</span></div>
       <div class="hl"><span class="hi">${dd} ${plural(dd,'diária','diárias')}</span></div>
       <div class="hl">${groupRooms(r)}</div>
@@ -594,8 +633,8 @@ function mapaHTML(){
 /* ---------- Formulário de reserva ---------- */
 function openForm(r,pre){
   const inn=r?r.in:(pre&&pre.in)||state.date;
-  form=r?{id:r.id,hospede:r.hospede,tel:r.tel||'',in:r.in,out:r.out,obs:r.obs||'',valor:(r.valor===null||r.valor===undefined)?'':r.valor,pagamento:r.pagamento||'',preferido:r.preferido||'',quartos:[...(r.quartos||[])]}
-        :{id:null,hospede:'',tel:'',in:inn,out:addDays(inn,1),obs:'',valor:'',pagamento:'Pagamento no check-in',preferido:'',quartos:(pre&&pre.rooms)||[]};
+  form=r?{id:r.id,hospede:r.hospede,tel:r.tel||'',in:r.in,out:r.out,obs:r.obs||'',valor:(r.valor===null||r.valor===undefined)?'':r.valor,pagamento:r.pagamento||'',preferido:r.preferido||'',quartos:[...(r.quartos||[])],ind:[...(r.individuais||[])]}
+        :{id:null,hospede:'',tel:'',in:inn,out:addDays(inn,1),obs:'',valor:'',pagamento:'Pagamento no check-in',preferido:'',quartos:(pre&&pre.rooms)||[],ind:[]};
   const d=$('#drawer');d.hidden=false;
   d.innerHTML=`<div class="scrim" data-act="close"></div>
   <form class="drawer" id="f" autocomplete="off" role="dialog" aria-modal="true" aria-label="${r?'Editar reserva':'Nova reserva'}">
@@ -630,9 +669,14 @@ function renderPicker(note){
     const rs=BY_TYPE[t],free=rs.filter(r=>!occ.has(r.n)).length,ns=rs.filter(r=>form.quartos.includes(r.n)).length;
     h+=`<section class="pk-type"><div class="pk-head"><div><b>${esc(t)}</b> <span class="muted">${free} ${plural(free,'livre','livres')} de ${rs.length}</span></div>
     <div class="step"><button type="button" data-act="dec" data-ti="${ti}" aria-label="Menos um quarto ${esc(t)}"${ns?'':' disabled'}>−</button><output>${ns}</output><button type="button" data-act="inc" data-ti="${ti}" aria-label="Mais um quarto ${esc(t)}"${ns>=free?' disabled':''}>+</button></div></div>
-    <div class="chips">${rs.map(r=>{const o=occ.has(r.n),on=form.quartos.includes(r.n);return `<button type="button" class="chip${on?' on':''}" data-act="toggle" data-n="${r.n}" aria-pressed="${on}"${o?' disabled title="Ocupado no período"':''}>${r.n}${+form.preferido===r.n?' ★':''}</button>`}).join('')}</div></section>`;
+    <div class="chips">${rs.map(r=>{const o=occ.has(r.n),on=form.quartos.includes(r.n);return `<button type="button" class="chip${on?' on':''}" data-act="toggle" data-n="${r.n}" aria-pressed="${on}"${o?' disabled title="Ocupado no período"':''}>${r.n}${+form.preferido===r.n?' ★':''}</button>`}).join('')}</div>${vendaHTML(t,rs)}</section>`;
   });
   el.innerHTML=h;renderPref();
+}
+function vendaHTML(t,rs){
+  if(!isDuplo(t))return '';
+  const sel=rs.filter(r=>form.quartos.includes(r.n));if(!sel.length)return '';
+  return `<div><p class="hint" style="margin:8px 0 0">Como vender cada quarto:</p>${sel.map(r=>{const i=form.ind.includes(r.n);return `<div class="vrow"><b>${r.n}</b><span class="seg"><button type="button" data-act="modo" data-v="dup" data-n="${r.n}" aria-pressed="${!i}">Duplo</button><button type="button" data-act="modo" data-v="ind" data-n="${r.n}" aria-pressed="${i}">Individual</button></span></div>`}).join('')}</div>`;
 }
 function renderPref(){
   const s=$('#f-pref'),m=$('#f-prefmsg');if(!s||!form)return;
@@ -668,7 +712,7 @@ async function submitForm(ev){
   const valor=vtxt===''?null:Number(vtxt);
   if(valor!==null&&(!isFinite(valor)||valor<0)){err.textContent='Informe um valor válido, por exemplo 450,00.';$('#f-valor').focus();return}
   const old=reservas.find(r=>r.id===form.id);
-  const data={hospede:nome,tel:form.tel.trim(),in:form.in,out:form.out,obs:(form.obs||'').trim(),valor,pagamento:form.pagamento||'',preferido:+form.preferido||null,quartos:form.quartos.slice().sort((a,b)=>a-b),
+  const data={hospede:nome,tel:form.tel.trim(),in:form.in,out:form.out,obs:(form.obs||'').trim(),valor,pagamento:form.pagamento||'',preferido:+form.preferido||null,quartos:form.quartos.slice().sort((a,b)=>a-b),individuais:form.ind.filter(n=>form.quartos.includes(n)&&ROOM_MAP[n]&&isDuplo(ROOM_MAP[n].tipo)).sort((a,b)=>a-b),
     criadoEm:(old&&old.criadoEm)||new Date().toISOString(),atualizadoEm:new Date().toISOString()};
   const btn=ev.submitter,txt=btn?btn.textContent:'';if(btn){btn.disabled=true;btn.textContent='Salvando…'}
   try{await save(form.id||newId(),data);state.date=data.in;closeForm();render();aviso('Reserva salva.')}
@@ -689,6 +733,8 @@ document.addEventListener('click',ev=>{
   else if(a==='new'){protegido('Senha para nova reserva',()=>openForm(null));return}
   else if(a==='newat'){const d=b.dataset.d,n=+b.dataset.n;protegido('Senha para nova reserva',()=>openForm(null,{in:d,rooms:[n]}));return}
   else if(a==='edit'){const id=b.dataset.id;protegido('Senha para editar a reserva',()=>{const r=reservas.find(x=>x.id===id);if(r)openForm(r)});return}
+  else if(a==='modo'){const n=+b.dataset.n,i=form.ind.indexOf(n);if(b.dataset.v==='ind'){if(i<0)form.ind.push(n)}else if(i>=0)form.ind.splice(i,1);renderPicker();return}
+  else if(a==='tiporeset'){protegido('Senha para restaurar os tipos',()=>{TIPOS_ED={};tiposSave();applyTipos();render();aviso('Tipos originais restaurados.')});return}
   else if(a==='del')state.del=b.dataset.id;
   else if(a==='delno')state.del=null;
   else if(a==='delok'){const id=b.dataset.id;protegido('Senha para excluir a reserva',async p=>{try{await remove(id,p);aviso('Reserva excluída.')}catch(e){aviso(e.message)}state.del=null;render()});return}
@@ -708,6 +754,7 @@ document.addEventListener('change',ev=>{
   if(t.id==='dt'&&t.value){state.date=t.value;render()}
   else if(t.id==='tp'){state.tipo=t.value;render()}
   else if(t.id==='todas'){state.todas=t.checked;render()}
+  else if(t.classList.contains('rt'))setTipo(+t.dataset.n,t.value)
 });
 document.addEventListener('input',ev=>{
   if(ev.target.id==='q'){state.q=ev.target.value;$('#lista').innerHTML=listItems()}
