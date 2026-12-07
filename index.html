@@ -523,7 +523,7 @@ function painelHTML(){
     ['Reservados no dia',chegando.length,plural(chegando.length,'reserva','reservas')+' com entrada neste dia · '+qChe+' '+plural(qChe,'quarto','quartos'),''],
     ['Disponíveis',free,'para este dia',free===0?'zero':''],
     ['Ocupação',pct(S.occ),S.reserved+' de '+S.total,''],
-    ['Reservas ativas',hospedadas.length,plural(hospedadas.length,'hospedada','hospedadas')+' · '+qHos+' '+plural(qHos,'quarto','quartos'),''],
+    ['Quartos Ocupados',qHos,hospedadas.length+' '+plural(hospedadas.length,'reserva hospedada','reservas hospedadas'),''],
   ]:[
     ['Quartos reservados',S.reserved,'quartos diferentes no período',''],
     ['Livres no dia mais cheio',free,S.peak?'pico em '+fmtS(S.peakDay)+' ('+S.peak+' ocupados)':'nenhuma reserva',free===0?'zero':''],
