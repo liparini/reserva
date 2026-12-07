@@ -1,0 +1,719 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Controle de Reservas</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap">
+<style>
+/* Layout: barra superior fixa com abas, barra de filtros de período, área principal; formulário de reserva em painel lateral. */
+:root{
+  --bg:#f2f5f7; --surface:#ffffff; --surface-2:#e9eef1; --ink:#13202a; --muted:#5a6a76; --line:#d9e0e5;
+  --accent:#0a6c80; --accent-ink:#ffffff; --accent-soft:#d6ecf1;
+  --good:#1b7f47; --warn:#a96a0b; --bad:#b93a1c; --bad-soft:#f8ddd5; --good-soft:#d9f0e2;
+  --f-body:'Hanken Grotesk',system-ui,-apple-system,'Segoe UI',sans-serif;
+  --f-head:'Space Grotesk','Hanken Grotesk',system-ui,sans-serif;
+  --shadow:0 12px 40px rgba(10,30,45,.18);
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#0d1419; --surface:#151e25; --surface-2:#1d2830; --ink:#e7eef2; --muted:#93a4af; --line:#27343d;
+  --accent:#43b8cc; --accent-ink:#06222a; --accent-soft:#16414b;
+  --good:#4cc582; --warn:#e0a23c; --bad:#ff8a68; --bad-soft:#47241b; --good-soft:#16372a;
+  --shadow:0 12px 40px rgba(0,0,0,.5); color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#0d1419; --surface:#151e25; --surface-2:#1d2830; --ink:#e7eef2; --muted:#93a4af; --line:#27343d;
+  --accent:#43b8cc; --accent-ink:#06222a; --accent-soft:#16414b;
+  --good:#4cc582; --warn:#e0a23c; --bad:#ff8a68; --bad-soft:#47241b; --good-soft:#16372a;
+  --shadow:0 12px 40px rgba(0,0,0,.5); color-scheme:dark}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html{-webkit-text-size-adjust:100%}
+body{margin:0}
+body{background:var(--bg);color:var(--ink);font-family:var(--f-body);font-size:15px;line-height:1.45;
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:0 48px}
+body.lock{overflow:hidden}
+.wrap{max-width:1180px;margin:0 auto}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.muted{color:var(--muted)}
+h1,h2,h3{font-family:var(--f-head);margin:0;letter-spacing:-.01em}
+
+/* topo */
+.top{display:flex;flex-wrap:wrap;align-items:center;gap:12px 20px;padding-block:18px 10px}
+.brand{display:flex;flex-direction:column;min-width:0}
+.brand h1{font-size:1.45rem;font-weight:700}
+.brand span{font-size:.82rem;color:var(--muted)}
+.top .sp{flex:1}
+.sync{display:inline-flex;align-items:center;gap:7px;font-size:.78rem;color:var(--muted);padding:5px 10px;border:1px solid var(--line);border-radius:99px;background:var(--surface)}
+.sync i{width:8px;height:8px;border-radius:50%;background:var(--warn)}
+.sync.ok i{background:var(--good)}
+.btn{border:1px solid var(--line);background:var(--surface);border-radius:9px;padding:8px 14px;font-weight:600;font-size:.9rem}
+.btn:hover{border-color:var(--accent)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.btn.primary:hover{filter:brightness(1.08)}
+.btn.sm{padding:5px 10px;font-size:.82rem}
+.btn.danger{color:var(--bad);border-color:var(--bad)}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.tabs{display:flex;gap:4px;border-bottom:1px solid var(--line);overflow-x:auto}
+.tabs button{background:none;border:0;border-bottom:3px solid transparent;padding:10px 14px;font-weight:600;color:var(--muted);white-space:nowrap}
+.tabs button[aria-selected=true]{color:var(--ink);border-bottom-color:var(--accent)}
+
+/* filtros */
+.toolbar{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:center;padding-block:14px}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:9px;overflow:hidden;background:var(--surface)}
+.seg button{border:0;background:none;padding:7px 14px;font-weight:600;font-size:.88rem;color:var(--muted);border-right:1px solid var(--line)}
+.seg button:last-child{border-right:0}
+.seg button[aria-pressed=true]{background:var(--accent);color:var(--accent-ink)}
+.nav{display:inline-flex;gap:6px;align-items:center}
+.nav .btn{padding:7px 11px}
+input[type=date],input[type=text],input[type=search],input[type=tel],input[type=number],input[type=password],select,textarea{background:var(--surface);border:1px solid var(--line);border-radius:9px;padding:8px 10px;min-width:0}
+select{padding-right:6px}
+.plabel{font-family:var(--f-head);font-weight:600;font-size:1.05rem;margin-bottom:10px}
+.plabel::first-letter{text-transform:uppercase}
+
+/* kpis */
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px;margin-bottom:18px}
+.kpi{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:14px 16px;min-width:0}
+.kpi small{display:block;color:var(--muted);font-size:.78rem;text-transform:uppercase;letter-spacing:.06em;font-weight:600}
+.kpi b{display:block;font-family:var(--f-head);font-size:2rem;line-height:1.15;font-variant-numeric:tabular-nums;margin-top:4px}
+.kpi em{font-style:normal;display:block;color:var(--muted);font-size:.8rem;margin-top:2px}
+.kpi.zero b{color:var(--bad)}
+
+/* painéis */
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:16px;margin-bottom:18px;min-width:0}
+.panel h2{font-size:1.05rem;margin-bottom:12px}
+.panel h2 small{font-family:var(--f-body);font-weight:400;color:var(--muted);font-size:.8rem;margin-left:8px}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
+th,td{padding:9px 10px;text-align:right;border-bottom:1px solid var(--line);white-space:nowrap}
+th:first-child,td:first-child{text-align:left}
+th{font-size:.74rem;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);font-weight:600}
+tfoot td{font-weight:700;border-bottom:0}
+td.free{font-weight:700}
+td.free.none{color:var(--bad)}
+.track{display:inline-block;width:110px;height:8px;background:var(--surface-2);border-radius:5px;overflow:hidden;vertical-align:middle;margin-right:8px}
+.track i{display:block;height:100%;background:var(--accent)}
+.note{font-size:.8rem;color:var(--muted);margin:10px 0 0}
+
+/* gráfico de barras */
+.chart{display:flex;align-items:flex-end;gap:3px;height:190px;padding-top:6px}
+.bar{flex:1;min-width:0;height:100%;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;background:none;border:0;padding:0;gap:3px;border-radius:5px}
+.bar:hover .fill{filter:brightness(1.15)}
+.bar .box{width:100%;flex:1;display:flex;align-items:flex-end;background:var(--surface-2);border-radius:4px 4px 0 0;overflow:hidden}
+.bar .fill{width:100%;background:var(--accent);min-height:0;border-radius:4px 4px 0 0}
+.bar .val{font-size:.7rem;font-variant-numeric:tabular-nums;color:var(--muted);height:14px}
+.bar .lab{font-size:.68rem;color:var(--muted);height:14px;white-space:nowrap}
+.bar.today .lab{color:var(--accent);font-weight:700}
+.bar.we .box{background:color-mix(in srgb,var(--surface-2) 70%,var(--line))}
+
+/* quadro do dia */
+.board-type{margin-bottom:16px}
+.board-type h3{font-size:.95rem;margin-bottom:8px}
+.board-type h3 span{font-family:var(--f-body);font-weight:500;color:var(--muted);font-size:.82rem;margin-left:6px}
+.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(74px,1fr));gap:6px}
+.tile{border:1px solid var(--line);background:var(--good-soft);border-radius:9px;padding:6px 8px;text-align:left;min-width:0;display:flex;flex-direction:column;gap:1px}
+.tile b{font-family:var(--f-head);font-size:1rem}
+.tile span{font-size:.7rem;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tile.occ{background:var(--bad-soft);border-color:transparent}
+.tile.occ span{color:var(--ink)}
+.tile:hover{border-color:var(--accent)}
+
+/* lista de reservas */
+.filters{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;margin-bottom:12px}
+.filters input[type=search]{flex:1;min-width:200px}
+.filters label.chk{display:flex;gap:6px;align-items:center;font-size:.88rem;color:var(--muted)}
+.res{display:flex;gap:14px;justify-content:space-between;flex-wrap:wrap;padding:14px 0;border-bottom:1px solid var(--line)}
+.res:last-child{border-bottom:0}
+.res-main{min-width:0;flex:1 1 320px}
+.res-main strong{font-size:1.2rem;font-family:var(--f-head)}
+.res-main .line{margin-top:3px;font-size:.88rem}
+.tag{display:inline-block;font-size:.7rem;font-weight:700;text-transform:uppercase;letter-spacing:.05em;padding:2px 8px;border-radius:99px;margin-left:8px;background:var(--surface-2);color:var(--muted);vertical-align:2px}
+.tag.now{background:var(--good-soft);color:var(--good)}
+.tag.next{background:var(--accent-soft);color:var(--accent)}
+.res-act{display:flex;gap:8px;align-items:flex-start}
+.hl{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 4px}
+.hi{border-radius:8px;padding:4px 10px;font-size:.88rem;background:var(--accent-soft);color:var(--ink)}
+.hi.ty{background:var(--accent);color:var(--accent-ink)}
+.hi.pay{background:var(--good-soft)}
+.hi.pf{background:color-mix(in srgb,var(--warn) 22%,var(--surface))}
+.rc{font-size:.8rem;border:1px solid var(--line);border-radius:7px;padding:2px 8px;background:var(--surface-2)}
+.rc b{font-variant-numeric:tabular-nums}
+.empty{text-align:center;padding:36px 12px;color:var(--muted)}
+.empty b{display:block;color:var(--ink);font-family:var(--f-head);font-size:1.05rem;margin-bottom:4px}
+
+/* mapa */
+.map{border-collapse:separate;border-spacing:0;font-size:.74rem}
+.map th,.map td{padding:0;border-bottom:1px solid var(--line);text-align:center}
+.map thead th{position:sticky;top:0;background:var(--surface);z-index:2;padding:4px 0;min-width:30px}
+.map thead th.we{background:var(--surface-2)}
+.map thead th.today{color:var(--accent);box-shadow:inset 0 -3px 0 var(--accent)}
+.map .rn{position:sticky;left:0;background:var(--surface);z-index:1;text-align:left;padding:0 10px 0 6px;min-width:112px;border-right:1px solid var(--line);white-space:nowrap}
+.map .rn b{font-family:var(--f-head);font-size:.86rem;margin-right:6px}
+.map .rn span{color:var(--muted);font-size:.68rem}
+.map tr.ala th{text-align:left;padding:8px 6px;background:var(--surface-2);position:sticky;left:0;font-size:.7rem}
+.cell{display:block;width:100%;height:26px;border:0;background:none;border-left:1px solid var(--line);padding:0}
+.cell:hover{background:var(--accent-soft)}
+.cell.occ{background:var(--accent);border-left-color:var(--accent-ink)}
+.cell.occ.st{border-left-color:var(--accent);border-radius:7px 0 0 7px}
+.cell.occ:hover{filter:brightness(1.2)}
+.cell.we:not(.occ){background:color-mix(in srgb,var(--surface-2) 55%,transparent)}
+.legend{display:flex;gap:16px;font-size:.8rem;color:var(--muted);margin-bottom:10px;flex-wrap:wrap}
+.legend i{display:inline-block;width:14px;height:14px;border-radius:4px;vertical-align:-3px;margin-right:5px;border:1px solid var(--line)}
+
+/* formulário */
+.scrim{position:fixed;inset:0;background:rgba(5,15,22,.5);z-index:40}
+.drawer{position:fixed;top:0;right:0;bottom:0;width:min(560px,100%);background:var(--surface);z-index:41;display:flex;flex-direction:column;box-shadow:var(--shadow);padding-top:env(safe-area-inset-top,0px);padding-right:env(safe-area-inset-right,0px)}
+.drawer>header{display:flex;justify-content:space-between;align-items:center;padding:16px 20px;border-bottom:1px solid var(--line)}
+.drawer>header h2{font-size:1.2rem}
+.x{border:0;background:none;font-size:1.6rem;line-height:1;padding:2px 8px;color:var(--muted)}
+.drawer .body{flex:1;overflow-y:auto;padding:18px 20px;display:flex;flex-direction:column;gap:14px;overscroll-behavior:contain}
+.drawer footer{border-top:1px solid var(--line);padding:12px 20px calc(12px + env(safe-area-inset-bottom,0px));display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.drawer footer .err{flex:1 1 100%;color:var(--bad);font-size:.88rem;margin:0}
+.drawer footer .sp{flex:1}
+.fld{display:flex;flex-direction:column;gap:5px;font-size:.84rem;font-weight:600;color:var(--muted);min-width:0}
+.fld input,.fld textarea,.fld select{font-weight:400;color:var(--ink);width:100%}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.hint{color:var(--muted);font-size:.86rem;margin:0}
+.pk-sum{background:var(--accent-soft);border-radius:9px;padding:9px 12px;font-size:.9rem;position:sticky;top:-18px;z-index:3}
+.pk-note{color:var(--warn);font-size:.84rem;margin:6px 0 0}
+.pk-type{padding:10px 0;border-bottom:1px solid var(--line)}
+.pk-head{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:8px}
+.pk-head .muted{font-size:.82rem;font-weight:400}
+.step{display:inline-flex;align-items:center;gap:2px;border:1px solid var(--line);border-radius:9px;overflow:hidden}
+.step button{border:0;background:var(--surface-2);width:34px;height:32px;font-size:1.1rem}
+.step button:disabled{opacity:.35;cursor:not-allowed}
+.step output{min-width:30px;text-align:center;font-weight:700;font-variant-numeric:tabular-nums}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{border:1px solid var(--line);background:var(--surface);border-radius:8px;padding:5px 9px;font-variant-numeric:tabular-nums;font-weight:600;font-size:.88rem;min-width:46px}
+.chip:hover:not(:disabled){border-color:var(--accent)}
+.chip.on{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.chip:disabled{text-decoration:line-through;color:var(--muted);background:var(--surface-2);cursor:not-allowed;opacity:.7}
+
+#pw .scrim{z-index:60}
+.sync{font:inherit;font-size:.78rem;cursor:pointer}
+.dlg{position:fixed;z-index:61;left:50%;top:50%;transform:translate(-50%,-50%);width:min(380px,calc(100% - 32px));background:var(--surface);border-radius:14px;box-shadow:var(--shadow);padding:20px;display:flex;flex-direction:column;gap:12px}
+.dlg h2{font-size:1.15rem}
+.dlg .err{color:var(--bad);font-size:.88rem;margin:0;min-height:1.3em}
+.dlg-act{display:flex;gap:10px;justify-content:flex-end}
+.toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;z-index:70;font-size:.9rem;max-width:calc(100% - 32px)}
+@media (max-width:560px){
+  .kpi b{font-size:1.65rem}
+  .row2{grid-template-columns:1fr}
+  .track{width:70px}
+  .seg button{padding:7px 10px}
+}
+@media (prefers-reduced-motion:no-preference){.drawer{animation:in .18s ease-out}@keyframes in{from{transform:translateX(24px);opacity:0}}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top">
+    <div class="brand"><h1>Controle de Reservas</h1><span id="sub">56 quartos · 2 andares · 4 alas</span></div>
+    <div class="sp"></div>
+    <button type="button" class="sync" id="sync" data-act="refresh" title="Atualizar agora"><i></i><span>Conectando…</span></button>
+    <button class="btn primary" data-act="new">+ Nova reserva</button>
+  </div>
+  <nav class="tabs" role="tablist" id="tabs">
+    <button role="tab" data-act="tab" data-v="painel">Disponibilidade</button>
+    <button role="tab" data-act="tab" data-v="reservas">Reservas</button>
+    <button role="tab" data-act="tab" data-v="mapa">Mapa de quartos</button>
+  </nav>
+  <div class="toolbar" id="toolbar"></div>
+  <main id="view"></main>
+</div>
+<div id="drawer" hidden></div>
+<div id="pw" hidden></div>
+<div id="toast" class="toast" role="status" hidden></div>
+
+<script>
+/* ---------- Configuração ---------- */
+const CONFIG={
+  // Cole aqui o endereço do app da web do Apps Script (termina em /exec). Veja o LEIAME.md.
+  // Vazio = modo demonstração: os dados ficam só neste navegador e não pede senha.
+  API_URL:'https://script.google.com/macros/s/AKfycbyYXE8pWUNAhANBCKsRvktp4CWvFMdddsfN6ykQouaT_l0N0g-LwXlHuFAZ1sM87kVb/exec',
+  // Minutos em que a senha digitada vale para novas ações. 0 = pede a senha a cada ação.
+  LEMBRAR_SENHA_MIN:0,
+  // De quantos em quantos segundos a página busca reservas novas feitas por outras pessoas.
+  ATUALIZAR_A_CADA_SEG:30
+};
+
+/* ---------- Quartos (da planilha) ---------- */
+const ALAS={BE:'Baixo · esquerda',BD:'Baixo · direita',CE:'Cima · esquerda',CD:'Cima · direita'};
+const ROOMS=[];
+function add(ala,a,b,tipo){for(let n=a;n<=b;n++)ROOMS.push({n,ala,tipo})}
+add('BE',201,201,'DUPLO');add('BE',202,205,'TRIPLO');add('BE',206,210,'DUPLO');add('BE',211,211,'CASAL');
+add('BE',212,213,'FAMILIAR');add('BE',214,214,'CASAL');add('BE',215,215,'DUPLO');add('BE',216,216,'CASAL');
+add('BD',217,219,'DUPLO');add('BD',220,220,'TRIPLO');add('BD',221,222,'DUPLO');add('BD',223,223,'TRIPLO');
+add('BD',224,224,'DUPLO');add('BD',225,226,'TRIPLO');add('BD',227,227,'DEFICIENTE');
+add('CE',229,229,'MASTER');add('CE',230,230,'DUPLO');add('CE',231,233,'CASAL');add('CE',234,235,'DUPLO');
+add('CE',236,236,'FAMILIAR');add('CE',237,239,'CASAL');add('CE',240,240,'DUPLO');add('CE',241,241,'CASAL');
+add('CE',242,242,'FAMILIAR');add('CE',243,244,'MASTER');add('CE',245,245,'CASAL');
+add('CD',246,247,'CASAL');add('CD',248,248,'MASTER');add('CD',249,250,'CASAL');add('CD',251,251,'DUPLO (SÓ VENTILA)');
+add('CD',252,256,'DUPLO');add('CD',257,257,'CASAL');
+const TYPES=['CASAL','DUPLO','DUPLO (SÓ VENTILA)','TRIPLO','FAMILIAR','MASTER','DEFICIENTE'];
+const BY_TYPE={};TYPES.forEach(t=>BY_TYPE[t]=ROOMS.filter(r=>r.tipo===t));
+const ROOM_MAP={};ROOMS.forEach(r=>ROOM_MAP[r.n]=r);
+document.getElementById('sub').textContent=ROOMS.length+' quartos · '+TYPES.length+' tipos · 4 alas';
+
+/* ---------- Datas (YYYY-MM-DD, noites: entrada inclusive, saída exclusive) ---------- */
+const pad=n=>String(n).padStart(2,'0');
+const ymd=d=>d.getUTCFullYear()+'-'+pad(d.getUTCMonth()+1)+'-'+pad(d.getUTCDate());
+const parse=s=>{const [y,m,d]=s.split('-').map(Number);return new Date(Date.UTC(y,m-1,d))};
+const addDays=(s,n)=>{const d=parse(s);d.setUTCDate(d.getUTCDate()+n);return ymd(d)};
+const diff=(a,b)=>Math.round((parse(b)-parse(a))/864e5);
+const todayStr=()=>{const n=new Date();return n.getFullYear()+'-'+pad(n.getMonth()+1)+'-'+pad(n.getDate())};
+const fmt=s=>{const [y,m,d]=s.split('-');return d+'/'+m+'/'+y};
+const fmtS=s=>{const [,m,d]=s.split('-');return d+'/'+m};
+const dim=(y,m)=>new Date(Date.UTC(y,m+1,0)).getUTCDate();
+function range(p,d){
+  const dt=parse(d),y=dt.getUTCFullYear(),m=dt.getUTCMonth();
+  if(p==='dia')return [d,addDays(d,1)];
+  if(p==='semana'){const s=addDays(d,-((dt.getUTCDay()+6)%7));return [s,addDays(s,7)]}
+  if(p==='mes')return [ymd(new Date(Date.UTC(y,m,1))),ymd(new Date(Date.UTC(y,m+1,1)))];
+  return [y+'-01-01',(y+1)+'-01-01'];
+}
+function shift(p,d,k){
+  if(p==='dia')return addDays(d,k);
+  if(p==='semana')return addDays(d,7*k);
+  const dt=parse(d),y=dt.getUTCFullYear(),m=dt.getUTCMonth(),day=dt.getUTCDate();
+  if(p==='mes'){const nm=m+k,ny=y+Math.floor(nm/12),mm=((nm%12)+12)%12;return ymd(new Date(Date.UTC(ny,mm,Math.min(day,dim(ny,mm)))))}
+  return ymd(new Date(Date.UTC(y+k,m,Math.min(day,dim(y+k,m)))));
+}
+function plabel(p,d){
+  const [s,e]=range(p,d);
+  if(p==='dia')return parse(d).toLocaleDateString('pt-BR',{timeZone:'UTC',weekday:'long',day:'numeric',month:'long',year:'numeric'});
+  if(p==='semana')return 'Semana de '+fmtS(s)+' a '+fmt(addDays(e,-1));
+  if(p==='mes')return parse(d).toLocaleDateString('pt-BR',{timeZone:'UTC',month:'long',year:'numeric'});
+  return 'Ano '+s.slice(0,4);
+}
+const MESES=['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'];
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const plural=(n,a,b)=>n===1?a:b;
+const PAGS=['Pix','Cartão de débito','Cartão de crédito','Site','Faturamento','Dinheiro','Pagamento no check-in'];
+const brl=v=>Number(v).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
+function prefChip(r){const n=+r.preferido;return n&&ROOM_MAP[n]?`<span class="hi pf">Quarto preferido <b>${n}</b> · ${esc(ROOM_MAP[n].tipo)}</span>`:''}
+function payLine(r){
+  const temV=r.valor!==null&&r.valor!==undefined&&r.valor!=='';
+  if(!r.pagamento&&!temV)return '';
+  return `<span class="hi pay"><b>Pagamento:</b> ${esc(r.pagamento||'Forma não informada')}${temV?' · <b>'+brl(r.valor)+'</b>':''}</span>`;
+}
+
+/* ---------- Estado e dados ---------- */
+const $=s=>document.querySelector(s);
+const state={tab:'painel',period:'dia',date:todayStr(),tipo:'',q:'',todas:false,del:null};
+let reservas=[];let form=null;let authPwd='';let senhaCache=null;let consultaSenha='';
+const store={mode:CONFIG.API_URL?'api':'local',err:'',quando:null,busy:false};
+const LS='hotel-reservas-v1';
+function lsRead(){try{return JSON.parse(localStorage.getItem(LS)||'[]')}catch(e){return []}}
+function lsWrite(){try{localStorage.setItem(LS,JSON.stringify(reservas))}catch(e){}}
+const newId=()=>'r'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+let tt;function aviso(m){const t=$('#toast');t.textContent=m;t.hidden=false;clearTimeout(tt);tt=setTimeout(()=>{t.hidden=true},4500)}
+
+async function api(action,extra){
+  const r=await fetch(CONFIG.API_URL,{method:'POST',redirect:'follow',body:JSON.stringify({action,senha:consultaSenha,...extra})});
+  if(!r.ok)throw new Error('HTTP '+r.status);
+  return r.json();
+}
+function apiErr(r){
+  if(r.error==='conflito')return new Error('Estes quartos acabaram de ser reservados por outra pessoa nas mesmas datas: '+(r.quartos||[]).join(', ')+'. Escolha outros quartos.');
+  const m={senha:'Senha incorreta.',bloqueado:'Muitas tentativas erradas. Tente de novo em alguns minutos.',sem_senha:'O servidor ainda não tem senha cadastrada (veja o LEIAME).',auth:'Senha necessária.'};
+  return new Error(m[r.error]||r.mensagem||'Erro no servidor.');
+}
+async function save(id,data){
+  if(CONFIG.API_URL){
+    const r=await api('save',{senha:authPwd,reserva:{id,...data}});
+    if(r.reservas){reservas=r.reservas;store.quando=new Date()}
+    render();
+    if(!r.ok)throw apiErr(r);
+    return;
+  }
+  const i=reservas.findIndex(r=>r.id===id);const row={id,...data};
+  if(i>=0)reservas[i]=row;else reservas.push(row);
+  lsWrite();render();
+}
+async function remove(id,senha){
+  if(CONFIG.API_URL){
+    const r=await api('delete',{senha,id});
+    if(r.reservas){reservas=r.reservas;store.quando=new Date()}
+    render();
+    if(!r.ok)throw apiErr(r);
+    return;
+  }
+  reservas=reservas.filter(r=>r.id!==id);lsWrite();render();
+}
+
+/* ---- Caixa de senha ---- */
+function pedirSenha(titulo,validar,obrigatoria){
+  return new Promise(resolve=>{
+    const el=$('#pw');el.hidden=false;
+    el.innerHTML=`<div class="scrim"></div><form class="dlg" id="pwf" role="dialog" aria-modal="true" aria-label="${esc(titulo)}">
+      <h2>${esc(titulo)}</h2>
+      <label class="fld">Senha<input type="password" id="pw-in" autocomplete="current-password" required></label>
+      <p class="err" id="pw-err" role="alert"></p>
+      <div class="dlg-act">${obrigatoria?'':'<button type="button" class="btn" id="pw-cancel">Cancelar</button>'}<button type="submit" class="btn primary">Continuar</button></div></form>`;
+    const f=$('#pwf'),inp=$('#pw-in'),err=$('#pw-err');
+    const fechar=v=>{el.hidden=true;el.innerHTML='';resolve(v)};
+    f.onsubmit=async e=>{
+      e.preventDefault();const b=f.querySelector('[type=submit]');b.disabled=true;err.textContent='';
+      try{
+        const r=await validar(inp.value);
+        if(r===true)fechar(inp.value);
+        else{err.textContent=typeof r==='string'?r:'Senha incorreta.';b.disabled=false;inp.select()}
+      }catch(x){err.textContent='Não foi possível verificar a senha. Confira a conexão e tente de novo.';b.disabled=false}
+    };
+    if(!obrigatoria){$('#pw-cancel').onclick=()=>fechar(null);el.querySelector('.scrim').onclick=()=>fechar(null)}
+    inp.focus();
+  });
+}
+const MSG_BLOQ='Muitas tentativas erradas. Tente de novo em alguns minutos.';
+async function autorizar(titulo){
+  if(!CONFIG.API_URL)return '';
+  if(senhaCache&&senhaCache.exp>Date.now())return senhaCache.v;
+  const p=await pedirSenha(titulo,async p=>{
+    const r=await api('auth',{senha:p});
+    if(r.ok)return true;
+    return r.error==='bloqueado'?MSG_BLOQ:r.error==='sem_senha'?'O servidor ainda não tem senha cadastrada (veja o LEIAME).':false;
+  });
+  if(p===null)return null;
+  if(CONFIG.LEMBRAR_SENHA_MIN>0)senhaCache={v:p,exp:Date.now()+CONFIG.LEMBRAR_SENHA_MIN*60000};
+  return p;
+}
+async function protegido(titulo,fn){
+  const p=await autorizar(titulo);
+  if(p===null)return;
+  authPwd=p;await fn(p);
+}
+
+/* ---- Leitura da planilha ---- */
+async function carregar(){
+  if(store.busy)return;store.busy=true;
+  try{
+    let r=await api('list');
+    if(!r.ok&&['auth','senha','bloqueado'].includes(r.error)){
+      await pedirSenha('Senha para consultar as reservas',async p=>{
+        consultaSenha=p;const x=await api('list');
+        if(x.ok){r=x;return true}
+        return x.error==='bloqueado'?MSG_BLOQ:false;
+      },true);
+    }
+    if(!r.ok)throw apiErr(r);
+    reservas=r.reservas;store.err='';store.quando=new Date();
+  }catch(e){store.err='Sem conexão com a planilha. Toque aqui para tentar de novo.'}
+  finally{store.busy=false;render()}
+}
+function init(){
+  if(!CONFIG.API_URL){reservas=lsRead();render();return}
+  carregar();
+  setInterval(()=>{if(!form&&$('#pw').hidden&&!document.hidden)carregar()},CONFIG.ATUALIZAR_A_CADA_SEG*1000);
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!form&&$('#pw').hidden)carregar()});
+}
+
+/* ---------- Cálculos ---------- */
+function overlap(r,s,e){const lo=r.in>s?r.in:s,hi=r.out<e?r.out:e;return lo<hi?[lo,hi]:null}
+function occupiedSet(a,b,ignoreId){
+  const set=new Set();
+  reservas.forEach(r=>{if(r.id!==ignoreId&&r.in<b&&r.out>a)(r.quartos||[]).forEach(n=>set.add(n))});
+  return set;
+}
+function stats(p,d,tipo){
+  const [s,e]=range(p,d),D=diff(s,e);
+  const types=TYPES.filter(t=>!tipo||t===tipo);
+  const per={};types.forEach(t=>per[t]={t,total:BY_TYPE[t].length,rooms:new Set(),nights:0,daily:new Array(D).fill(0)});
+  const all=new Array(D).fill(0);let ativas=0;
+  reservas.forEach(r=>{
+    const o=overlap(r,s,e);if(!o)return;
+    const i0=diff(s,o[0]),n=diff(o[0],o[1]);let hit=false;
+    (r.quartos||[]).forEach(q=>{
+      const room=ROOM_MAP[q];if(!room||(tipo&&room.tipo!==tipo))return;
+      const x=per[room.tipo];hit=true;x.rooms.add(q);x.nights+=n;
+      for(let i=i0;i<i0+n;i++){x.daily[i]++;all[i]++}
+    });
+    if(hit)ativas++;
+  });
+  const rows=types.map(t=>{const x=per[t];x.peak=Math.max(0,...x.daily);x.reserved=x.rooms.size;x.occ=x.nights/(x.total*D);return x});
+  const total=rows.reduce((a,x)=>a+x.total,0);
+  const reserved=rows.reduce((a,x)=>a+x.reserved,0);
+  const nights=rows.reduce((a,x)=>a+x.nights,0);
+  const peak=Math.max(0,...all);const peakIdx=all.indexOf(peak);
+  return {s,e,D,rows,all,total,reserved,nights,peak,peakDay:addDays(s,Math.max(0,peakIdx)),occ:nights/(total*D),ativas};
+}
+const pct=x=>Math.round(x*100)+'%';
+
+/* ---------- Render ---------- */
+function render(){
+  $('#toolbar').innerHTML=toolbarHTML();
+  $('#view').innerHTML=viewHTML();
+  document.querySelectorAll('#tabs button').forEach(b=>b.setAttribute('aria-selected',b.dataset.v===state.tab));
+  const sy=$('#sync');
+  sy.className='sync'+(store.mode==='api'&&!store.err?' ok':'');
+  sy.lastElementChild.textContent=store.err||(store.mode==='api'?(store.quando?'Planilha · atualizado '+store.quando.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'}):'Conectando à planilha…'):'Modo demonstração (dados só neste navegador)');
+}
+function effP(){return state.tab==='mapa'?'mes':state.period}
+function toolbarHTML(){
+  const p=effP();
+  const seg=state.tab==='mapa'?'':`<div class="seg" role="group" aria-label="Período">${[['dia','Dia'],['semana','Semana'],['mes','Mês'],['ano','Ano']].map(([v,l])=>`<button data-act="period" data-v="${v}" aria-pressed="${state.period===v}">${l}</button>`).join('')}</div>`;
+  return `${seg}
+  <div class="nav"><button class="btn" data-act="prev" aria-label="Anterior">‹</button>
+  <input type="date" id="dt" value="${state.date}" aria-label="Data de referência">
+  <button class="btn" data-act="next" aria-label="Próximo">›</button>
+  <button class="btn" data-act="hoje">Hoje</button></div>
+  <select id="tp" aria-label="Tipo de quarto"><option value="">Todos os tipos</option>${TYPES.map(t=>`<option value="${t}"${state.tipo===t?' selected':''}>${t}</option>`).join('')}</select>`;
+}
+function viewHTML(){
+  if(state.tab==='reservas')return reservasHTML();
+  if(state.tab==='mapa')return mapaHTML();
+  return painelHTML();
+}
+
+function painelHTML(){
+  const p=state.period,S=stats(p,state.date,state.tipo),dia=p==='dia';
+  const free=dia?S.total-S.reserved:S.total-S.peak;
+  const kp=[
+    [dia?'Reservados no dia':'Quartos reservados',S.reserved,dia?'de '+S.total+' quartos':'quartos diferentes no período',''],
+    [dia?'Disponíveis':'Livres no dia mais cheio',free,dia?'para este dia':(S.peak?'pico em '+fmtS(S.peakDay)+' ('+S.peak+' ocupados)':'nenhuma reserva'),free===0?'zero':''],
+    [dia?'Ocupação':'Ocupação média',pct(S.occ),dia?S.reserved+' de '+S.total:S.nights+' de '+(S.total*S.D)+' diárias',''],
+    [dia?'Reservas ativas':'Diárias reservadas',dia?S.ativas:S.nights,dia?plural(S.ativas,'reserva','reservas')+' no dia':'quarto × noite',''],
+  ];
+  let h=`<div class="plabel">${esc(plabel(p,state.date))}${state.tipo?' · '+esc(state.tipo):''}</div>
+  <div class="kpis">${kp.map(k=>`<div class="kpi ${k[3]}"><small>${k[0]}</small><b>${k[1]}</b><em>${esc(k[2])}</em></div>`).join('')}</div>`;
+  h+=`<section class="panel"><h2>Por tipo de quarto</h2><div class="scroll"><table><thead><tr><th>Tipo</th><th>Total</th><th>${dia?'Reservados':'Reservados'}</th><th>${dia?'Disponíveis':'Livres (mín.)'}</th>${dia?'':'<th>Diárias</th>'}<th>Ocupação</th></tr></thead><tbody>`;
+  S.rows.forEach(x=>{
+    const f=dia?x.total-x.reserved:x.total-x.peak;
+    h+=`<tr><td><b>${esc(x.t)}</b></td><td>${x.total}</td><td>${x.reserved}</td><td class="free ${f===0?'none':''}">${f}</td>${dia?'':`<td>${x.nights}</td>`}<td><span class="track"><i style="width:${Math.min(100,x.occ*100)}%"></i></span>${pct(x.occ)}</td></tr>`;
+  });
+  h+=`</tbody><tfoot><tr><td>Total</td><td>${S.total}</td><td>${S.reserved}</td><td class="free ${free===0?'none':''}">${free}</td>${dia?'':`<td>${S.nights}</td>`}<td>${pct(S.occ)}</td></tr></tfoot></table></div>
+  ${dia?'':'<p class="note">Reservados = quartos diferentes que tiveram ao menos uma diária no período. Livres (mín.) = quartos que sobram livres no dia de maior ocupação.</p>'}</section>`;
+  if(dia)h+=boardHTML();
+  else h+=chartHTML(S,p);
+  return h;
+}
+function boardHTML(){
+  const d=state.date,occ={};
+  reservas.forEach(r=>{if(r.in<=d&&r.out>d)(r.quartos||[]).forEach(n=>occ[n]=r)});
+  const types=TYPES.filter(t=>!state.tipo||t===state.tipo);
+  let h=`<section class="panel"><h2>Quartos do dia <small>clique num quarto livre para reservar, ou num ocupado para editar</small></h2>`;
+  types.forEach(t=>{
+    const rs=BY_TYPE[t],nf=rs.filter(r=>!occ[r.n]).length;
+    h+=`<div class="board-type"><h3>${esc(t)}<span>${nf} ${plural(nf,'livre','livres')} de ${rs.length}</span></h3><div class="tiles">`;
+    rs.forEach(r=>{
+      const o=occ[r.n];
+      h+=o?`<button class="tile occ" data-act="edit" data-id="${esc(o.id)}" title="${esc(o.hospede)}"><b>${r.n}</b><span>${esc(o.hospede)}</span></button>`
+          :`<button class="tile" data-act="newat" data-n="${r.n}" data-d="${d}"><b>${r.n}</b><span>livre</span></button>`;
+    });
+    h+='</div></div>';
+  });
+  return h+'</section>';
+}
+function chartHTML(S,p){
+  const t=todayStr();let bars=[];
+  if(p==='ano'){
+    const y=+S.s.slice(0,4);
+    for(let m=0;m<12;m++){
+      const a=ymd(new Date(Date.UTC(y,m,1))),n=dim(y,m),i0=diff(S.s,a);
+      let nights=0;for(let i=i0;i<i0+n;i++)nights+=S.all[i];
+      const v=nights/(S.total*n);
+      bars.push({h:v,val:pct(v),lab:MESES[m],title:MESES[m]+'/'+y+': ocupação média '+pct(v)+' ('+nights+' diárias)',go:a,gp:'mes',today:t.slice(0,7)===a.slice(0,7)});
+    }
+  }else{
+    for(let i=0;i<S.D;i++){
+      const d=addDays(S.s,i),n=S.all[i],wd=parse(d).getUTCDay();
+      bars.push({h:S.total?n/S.total:0,val:n,lab:S.D>14?(i%5===0||S.D<=16?d.slice(8):''):fmtS(d),title:fmt(d)+': '+n+' de '+S.total+' quartos reservados ('+(S.total-n)+' livres)',go:d,gp:'dia',today:d===t,we:wd===0||wd===6});
+    }
+  }
+  const dense=bars.length>14;
+  return `<section class="panel"><h2>${p==='ano'?'Ocupação média por mês':'Quartos reservados por dia'} <small>clique numa barra para detalhar</small></h2>
+  <div class="chart">${bars.map(b=>`<button class="bar ${b.today?'today':''} ${b.we?'we':''}" data-act="goto" data-d="${b.go}" data-p="${b.gp}" title="${esc(b.title)}"><span class="val">${dense?'':b.val}</span><span class="box"><span class="fill" style="height:${Math.min(100,b.h*100)}%"></span></span><span class="lab">${esc(b.lab)}</span></button>`).join('')}</div></section>`;
+}
+
+/* ---- Reservas ---- */
+function groupRooms(r){
+  const g={};(r.quartos||[]).slice().sort((a,b)=>a-b).forEach(n=>{const t=ROOM_MAP[n]?ROOM_MAP[n].tipo:'?';(g[t]=g[t]||[]).push(n)});
+  return Object.keys(g).map(t=>`<span class="hi ty"><b>${g[t].length}×</b> ${esc(t)}</span>`).join('');
+}
+function listItems(){
+  const [s,e]=range(state.period,state.date),t=todayStr(),q=state.q.trim().toLowerCase();
+  let rs=reservas.filter(r=>{
+    if(!state.todas&&!overlap(r,s,e))return false;
+    if(state.tipo&&!(r.quartos||[]).some(n=>ROOM_MAP[n]&&ROOM_MAP[n].tipo===state.tipo))return false;
+    if(q&&!(`${r.hospede} ${r.tel||''} ${(r.quartos||[]).join(' ')} ${r.obs||''}`.toLowerCase().includes(q)))return false;
+    return true;
+  }).sort((a,b)=>a.in.localeCompare(b.in)||a.out.localeCompare(b.out));
+  if(!rs.length)return `<div class="empty"><b>Nenhuma reserva ${state.todas?'encontrada':'neste período'}</b>${reservas.length?'Mude o período, o tipo ou a busca.':'Clique em “Nova reserva” para cadastrar a primeira.'}</div>`;
+  const nq=rs.reduce((a,r)=>a+(r.quartos||[]).length,0);
+  return `<p class="muted" style="margin:0 0 4px">${rs.length} ${plural(rs.length,'reserva','reservas')} · ${nq} ${plural(nq,'quarto','quartos')}</p>`+rs.map(r=>{
+    const nn=diff(r.in,r.out),dd=nn,now=r.in<=t&&r.out>t,next=r.in>t;
+    const confirm=state.del===r.id;
+    return `<article class="res"><div class="res-main"><strong class="nm">${esc(r.hospede)}</strong>${now?'<span class="tag now">Hospedado</span>':next?'<span class="tag next">Reservado</span>':'<span class="tag">Concluída</span>'}
+      <div class="hl"><span class="hi dt">Reservado para o dia <b>${fmt(r.in)}</b> às 12h · saída em <b>${fmt(r.out)}</b> às 12h</span>${groupRooms(r)}${payLine(r)}${prefChip(r)}</div>
+      <div class="line">${dd} ${plural(dd,'diária','diárias')}${r.tel?' · <span class="muted">'+esc(r.tel)+'</span>':''}</div>
+      ${r.obs?`<div class="line"><b>Observação:</b> ${esc(r.obs)}</div>`:''}</div>
+      <div class="res-act">${confirm?`<button class="btn sm danger" data-act="delok" data-id="${esc(r.id)}">Confirmar exclusão</button><button class="btn sm" data-act="delno">Cancelar</button>`
+        :`<button class="btn sm" data-act="edit" data-id="${esc(r.id)}">Editar</button><button class="btn sm" data-act="del" data-id="${esc(r.id)}">Excluir</button>`}</div></article>`;
+  }).join('');
+}
+function reservasHTML(){
+  return `<div class="plabel">${state.todas?'Todas as reservas':esc(plabel(state.period,state.date))}</div>
+  <section class="panel"><div class="filters"><input type="search" id="q" placeholder="Buscar por hóspede, telefone ou nº do quarto" value="${esc(state.q)}" aria-label="Buscar reservas">
+  <label class="chk"><input type="checkbox" id="todas"${state.todas?' checked':''}> Ignorar o período</label></div><div id="lista">${listItems()}</div></section>`;
+}
+
+/* ---- Mapa ---- */
+function mapaHTML(){
+  const [s,e]=range('mes',state.date),D=diff(s,e),t=todayStr();
+  const occ={};
+  reservas.forEach(r=>{const o=overlap(r,s,e);if(!o)return;(r.quartos||[]).forEach(n=>{
+    const m=occ[n]=occ[n]||{};for(let d=o[0];d<o[1];d=addDays(d,1))m[d]=r})});
+  const days=[];for(let i=0;i<D;i++)days.push(addDays(s,i));
+  const WD=['D','S','T','Q','Q','S','S'];
+  let h=`<div class="plabel">${esc(plabel('mes',state.date))}${state.tipo?' · '+esc(state.tipo):''}</div>
+  <section class="panel"><div class="legend"><span><i style="background:var(--accent)"></i>Ocupado</span><span><i></i>Livre (clique para reservar)</span></div>
+  <div class="scroll" style="max-height:72vh"><table class="map"><thead><tr><th class="rn">Quarto</th>${days.map(d=>{const w=parse(d).getUTCDay();return `<th class="${w===0||w===6?'we':''} ${d===t?'today':''}"><div>${WD[w]}</div><div>${d.slice(8)}</div></th>`}).join('')}</tr></thead><tbody>`;
+  Object.keys(ALAS).forEach(a=>{
+    const rs=ROOMS.filter(r=>r.ala===a&&(!state.tipo||r.tipo===state.tipo));if(!rs.length)return;
+    h+=`<tr class="ala"><th colspan="${D+1}">${ALAS[a]}</th></tr>`;
+    rs.forEach(r=>{
+      h+=`<tr><th class="rn"><b>${r.n}</b><span>${esc(r.tipo)}</span></th>`;
+      days.forEach(d=>{
+        const x=occ[r.n]&&occ[r.n][d],w=parse(d).getUTCDay(),we=w===0||w===6?' we':'';
+        h+=x?`<td><button class="cell occ${x.in===d?' st':''}${we}" data-act="edit" data-id="${esc(x.id)}" title="${esc(r.n+' · '+x.hospede+' · '+fmtS(x.in)+' a '+fmtS(x.out))}" aria-label="${esc(r.n+' ocupado, '+x.hospede)}"></button></td>`
+            :`<td><button class="cell${we}" data-act="newat" data-n="${r.n}" data-d="${d}" aria-label="Reservar ${r.n} em ${fmtS(d)}"></button></td>`;
+      });
+      h+='</tr>';
+    });
+  });
+  return h+'</tbody></table></div></section>';
+}
+
+/* ---------- Formulário de reserva ---------- */
+function openForm(r,pre){
+  const inn=r?r.in:(pre&&pre.in)||state.date;
+  form=r?{id:r.id,hospede:r.hospede,tel:r.tel||'',in:r.in,out:r.out,obs:r.obs||'',valor:(r.valor===null||r.valor===undefined)?'':r.valor,pagamento:r.pagamento||'',preferido:r.preferido||'',quartos:[...(r.quartos||[])]}
+        :{id:null,hospede:'',tel:'',in:inn,out:addDays(inn,1),obs:'',valor:'',pagamento:'Pagamento no check-in',preferido:'',quartos:(pre&&pre.rooms)||[]};
+  const d=$('#drawer');d.hidden=false;
+  d.innerHTML=`<div class="scrim" data-act="close"></div>
+  <form class="drawer" id="f" autocomplete="off" role="dialog" aria-modal="true" aria-label="${r?'Editar reserva':'Nova reserva'}">
+    <header><h2>${r?'Editar reserva':'Nova reserva'}</h2><button type="button" class="x" data-act="close" aria-label="Fechar">×</button></header>
+    <div class="body">
+      <label class="fld">Hóspede / responsável<input type="text" id="f-hospede" value="${esc(form.hospede)}" required></label>
+      <label class="fld">Telefone<input type="tel" id="f-tel" value="${esc(form.tel)}"></label>
+      <div class="row2"><label class="fld">Check-in (a partir das 12h)<input type="date" id="f-in" value="${form.in}" required></label>
+      <label class="fld">Check-out (até as 12h)<input type="date" id="f-out" value="${form.out}" required></label></div>
+      <p class="hint" id="f-noites"></p>
+      <div class="fld"><label for="f-pref">Quarto preferido do cliente (opcional)</label><select id="f-pref"></select><p class="hint" id="f-prefmsg"></p></div>
+      <div id="picker"></div>
+      <div class="row2"><label class="fld">Valor total (R$)<input type="number" id="f-valor" min="0" step="0.01" inputmode="decimal" placeholder="0,00" value="${esc(form.valor)}"></label>
+      <label class="fld">Forma de pagamento<select id="f-pag"><option value=""${form.pagamento?'':' selected'}>Não informada</option>${PAGS.map(p=>`<option value="${p}"${form.pagamento===p?' selected':''}>${p}</option>`).join('')}</select></label></div>
+      <label class="fld">Observações<textarea id="f-obs" rows="2">${esc(form.obs)}</textarea></label>
+    </div>
+    <footer><p class="err" id="f-err" role="alert"></p><button type="button" class="btn" data-act="close">Cancelar</button><span class="sp"></span><button type="submit" class="btn primary">${r?'Salvar alterações':'Salvar reserva'}</button></footer>
+  </form>`;
+  document.body.classList.add('lock');
+  renderPicker();
+  setTimeout(()=>{const i=$('#f-hospede');i&&i.focus()},30);
+}
+function closeForm(){form=null;authPwd='';const d=$('#drawer');d.hidden=true;d.innerHTML='';document.body.classList.remove('lock')}
+function renderPicker(note){
+  const el=$('#picker'),{in:a,out:b}=form;
+  const nn=$('#f-noites');
+  if(!a||!b||b<=a){nn.textContent='';el.innerHTML='<p class="hint">Informe o check-in e um check-out posterior para ver os quartos livres.</p>';renderPref();return}
+  const n=diff(a,b);nn.textContent=n+' '+plural(n,'diária','diárias')+' por quarto · check-in e check-out sempre às 12h.';
+  const occ=occupiedSet(a,b,form.id),sel=form.quartos.slice().sort((x,y)=>x-y);
+  let h=`<div class="pk-sum"><strong>${sel.length}</strong> ${plural(sel.length,'quarto selecionado','quartos selecionados')}${sel.length?': '+sel.join(', '):'. Escolha abaixo pelo tipo (+ / −) ou clicando nos números.'}</div>${note?`<p class="pk-note">${esc(note)}</p>`:''}`;
+  TYPES.forEach((t,ti)=>{
+    const rs=BY_TYPE[t],free=rs.filter(r=>!occ.has(r.n)).length,ns=rs.filter(r=>form.quartos.includes(r.n)).length;
+    h+=`<section class="pk-type"><div class="pk-head"><div><b>${esc(t)}</b> <span class="muted">${free} ${plural(free,'livre','livres')} de ${rs.length}</span></div>
+    <div class="step"><button type="button" data-act="dec" data-ti="${ti}" aria-label="Menos um quarto ${esc(t)}"${ns?'':' disabled'}>−</button><output>${ns}</output><button type="button" data-act="inc" data-ti="${ti}" aria-label="Mais um quarto ${esc(t)}"${ns>=free?' disabled':''}>+</button></div></div>
+    <div class="chips">${rs.map(r=>{const o=occ.has(r.n),on=form.quartos.includes(r.n);return `<button type="button" class="chip${on?' on':''}" data-act="toggle" data-n="${r.n}" aria-pressed="${on}"${o?' disabled title="Ocupado no período"':''}>${r.n}${+form.preferido===r.n?' ★':''}</button>`}).join('')}</div></section>`;
+  });
+  el.innerHTML=h;renderPref();
+}
+function renderPref(){
+  const s=$('#f-pref'),m=$('#f-prefmsg');if(!s||!form)return;
+  const ok=form.in&&form.out&&form.out>form.in,occ=ok?occupiedSet(form.in,form.out,form.id):new Set(),pn=+form.preferido||0;
+  s.innerHTML='<option value="">Sem preferência</option>'+ROOMS.map(r=>`<option value="${r.n}"${pn===r.n?' selected':''}>${r.n} · ${esc(r.tipo)}${occ.has(r.n)?' (ocupado nas datas)':''}</option>`).join('');
+  m.innerHTML=!pn?'':form.quartos.includes(pn)?'Este quarto já está incluído na reserva.':occ.has(pn)?'Ocupado nas datas escolhidas. Escolha outro quarto ou ajuste as datas.':ok?'Livre nas datas escolhidas. <button type="button" class="btn sm" data-act="addpref">Incluir na reserva</button>':'';
+}
+function onFormInput(ev){
+  if(!form)return;
+  const map={'f-hospede':'hospede','f-tel':'tel','f-in':'in','f-out':'out','f-obs':'obs','f-valor':'valor','f-pag':'pagamento','f-pref':'preferido'};
+  const k=map[ev.target.id];if(!k)return;
+  form[k]=ev.target.value;
+  if(k==='preferido'){renderPref();return}
+  if(k==='in'||k==='out'){
+    if(k==='in'&&form.in&&(!form.out||form.out<=form.in)){form.out=addDays(form.in,1);$('#f-out').value=form.out}
+    let note='';
+    if(form.in&&form.out&&form.out>form.in){
+      const occ=occupiedSet(form.in,form.out,form.id),rem=form.quartos.filter(n=>occ.has(n));
+      if(rem.length){form.quartos=form.quartos.filter(n=>!occ.has(n));note='Removidos por estarem ocupados nas novas datas: '+rem.join(', ')+'.'}
+    }
+    renderPicker(note);
+  }
+}
+async function submitForm(ev){
+  ev.preventDefault();const err=$('#f-err');err.textContent='';
+  const nome=(form.hospede||'').trim();
+  if(!nome){err.textContent='Informe o nome do hóspede.';$('#f-hospede').focus();return}
+  if(!form.in||!form.out||form.out<=form.in){err.textContent='O check-out deve ser depois do check-in.';return}
+  if(!form.quartos.length){err.textContent='Selecione ao menos um quarto.';return}
+  const occ=occupiedSet(form.in,form.out,form.id),bad=form.quartos.filter(n=>occ.has(n));
+  if(bad.length){err.textContent='Quartos já ocupados nesse período: '+bad.join(', ')+'.';renderPicker();return}
+  const vtxt=String(form.valor??'').trim().replace(',','.');
+  const valor=vtxt===''?null:Number(vtxt);
+  if(valor!==null&&(!isFinite(valor)||valor<0)){err.textContent='Informe um valor válido, por exemplo 450,00.';$('#f-valor').focus();return}
+  const old=reservas.find(r=>r.id===form.id);
+  const data={hospede:nome,tel:form.tel.trim(),in:form.in,out:form.out,obs:(form.obs||'').trim(),valor,pagamento:form.pagamento||'',preferido:+form.preferido||null,quartos:form.quartos.slice().sort((a,b)=>a-b),
+    criadoEm:(old&&old.criadoEm)||new Date().toISOString(),atualizadoEm:new Date().toISOString()};
+  const btn=ev.submitter,txt=btn?btn.textContent:'';if(btn){btn.disabled=true;btn.textContent='Salvando…'}
+  try{await save(form.id||newId(),data);state.date=data.in;closeForm();render();aviso('Reserva salva.')}
+  catch(e){err.textContent=(e&&e.message)||'Não foi possível salvar.';if(btn){btn.disabled=false;btn.textContent=txt}}
+}
+
+/* ---------- Eventos ---------- */
+document.addEventListener('click',ev=>{
+  const b=ev.target.closest('[data-act]');if(!b)return;
+  const a=b.dataset.act;
+  if(a==='refresh'){if(CONFIG.API_URL)carregar();return}
+  else if(a==='tab'){state.tab=b.dataset.v;state.del=null}
+  else if(a==='period')state.period=b.dataset.v;
+  else if(a==='prev')state.date=shift(effP(),state.date,-1);
+  else if(a==='next')state.date=shift(effP(),state.date,1);
+  else if(a==='hoje')state.date=todayStr();
+  else if(a==='goto'){state.date=b.dataset.d;state.period=b.dataset.p;state.tab='painel'}
+  else if(a==='new'){protegido('Senha para nova reserva',()=>openForm(null));return}
+  else if(a==='newat'){const d=b.dataset.d,n=+b.dataset.n;protegido('Senha para nova reserva',()=>openForm(null,{in:d,rooms:[n]}));return}
+  else if(a==='edit'){const id=b.dataset.id;protegido('Senha para editar a reserva',()=>{const r=reservas.find(x=>x.id===id);if(r)openForm(r)});return}
+  else if(a==='del')state.del=b.dataset.id;
+  else if(a==='delno')state.del=null;
+  else if(a==='delok'){const id=b.dataset.id;protegido('Senha para excluir a reserva',async p=>{try{await remove(id,p);aviso('Reserva excluída.')}catch(e){aviso(e.message)}state.del=null;render()});return}
+  else if(a==='close'){closeForm();return}
+  else if(a==='addpref'){const n=+form.preferido;if(n&&!form.quartos.includes(n))form.quartos.push(n);renderPicker();return}
+  else if(a==='toggle'){
+    const n=+b.dataset.n,i=form.quartos.indexOf(n);i>=0?form.quartos.splice(i,1):form.quartos.push(n);renderPicker();return}
+  else if(a==='inc'||a==='dec'){
+    const rs=BY_TYPE[TYPES[+b.dataset.ti]],occ=occupiedSet(form.in,form.out,form.id);
+    if(a==='inc'){const r=rs.find(r=>!occ.has(r.n)&&!form.quartos.includes(r.n));if(r)form.quartos.push(r.n)}
+    else{const s=rs.filter(r=>form.quartos.includes(r.n)).pop();if(s)form.quartos.splice(form.quartos.indexOf(s.n),1)}
+    renderPicker();return}
+  render();
+});
+document.addEventListener('change',ev=>{
+  const t=ev.target;
+  if(t.id==='dt'&&t.value){state.date=t.value;render()}
+  else if(t.id==='tp'){state.tipo=t.value;render()}
+  else if(t.id==='todas'){state.todas=t.checked;render()}
+});
+document.addEventListener('input',ev=>{
+  if(ev.target.id==='q'){state.q=ev.target.value;$('#lista').innerHTML=listItems()}
+  else onFormInput(ev);
+});
+document.addEventListener('submit',ev=>{if(ev.target.id==='f')submitForm(ev)});
+document.addEventListener('keydown',ev=>{if(ev.key!=='Escape')return;const c=$('#pw-cancel');if(c)c.click();else if(form&&$('#pw').hidden)closeForm()});
+
+render();
+init();
+</script>
+</body>
+</html>
