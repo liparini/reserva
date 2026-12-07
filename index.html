@@ -134,7 +134,7 @@ td.free.none{color:var(--bad)}
 .tag.now{background:var(--good-soft);color:var(--good)}
 .tag.next{background:var(--accent-soft);color:var(--accent)}
 .res-act{display:flex;gap:8px;align-items:flex-start}
-.hl{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 4px}
+.hl{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 0}
 .hi{border-radius:8px;padding:4px 10px;font-size:.88rem;background:var(--accent-soft);color:var(--ink)}
 .hi.ty{background:var(--accent);color:var(--accent-ink)}
 .hi.pay{background:var(--good-soft)}
@@ -547,8 +547,12 @@ function listItems(){
     const nn=diff(r.in,r.out),dd=nn,now=r.in<=t&&r.out>t,next=r.in>t;
     const confirm=state.del===r.id;
     return `<article class="res"><div class="res-main"><strong class="nm">${esc(r.hospede)}</strong>${now?'<span class="tag now">Hospedado</span>':next?'<span class="tag next">Reservado</span>':'<span class="tag">Concluída</span>'}
-      <div class="hl"><span class="hi dt">Reservado para o dia <b>${fmt(r.in)}</b> às 12h · saída em <b>${fmt(r.out)}</b> às 12h</span>${groupRooms(r)}${payLine(r)}${prefChip(r)}</div>
-      <div class="line">${dd} ${plural(dd,'diária','diárias')}${r.tel?' · <span class="muted">'+esc(r.tel)+'</span>':''}</div>
+      <div class="hl"><span class="hi dt">Reservado para o dia <b>${fmt(r.in)}</b> às 12h · saída em <b>${fmt(r.out)}</b> às 12h</span></div>
+      <div class="hl"><span class="hi">${dd} ${plural(dd,'diária','diárias')}</span></div>
+      <div class="hl">${groupRooms(r)}</div>
+      ${r.preferido&&ROOM_MAP[r.preferido]?`<div class="hl">${prefChip(r)}</div>`:''}
+      ${payLine(r)?`<div class="hl">${payLine(r)}</div>`:''}
+      ${r.tel?`<div class="line">Telefone: ${esc(r.tel)}</div>`:''}
       ${r.obs?`<div class="line"><b>Observação:</b> ${esc(r.obs)}</div>`:''}</div>
       <div class="res-act">${confirm?`<button class="btn sm danger" data-act="delok" data-id="${esc(r.id)}">Confirmar exclusão</button><button class="btn sm" data-act="delno">Cancelar</button>`
         :`<button class="btn sm" data-act="edit" data-id="${esc(r.id)}">Editar</button><button class="btn sm" data-act="del" data-id="${esc(r.id)}">Excluir</button>`}</div></article>`;
