@@ -511,11 +511,24 @@ function quartosHTML(){
 function painelHTML(){
   const p=state.period,S=stats(p,state.date,state.tipo),dia=p==='dia';
   const free=dia?S.total-S.reserved:S.total-S.peak;
-  const kp=[
-    [dia?'Reservados no dia':'Quartos reservados',S.reserved,dia?'de '+S.total+' quartos':'quartos diferentes no período',''],
-    [dia?'Disponíveis':'Livres no dia mais cheio',free,dia?'para este dia':(S.peak?'pico em '+fmtS(S.peakDay)+' ('+S.peak+' ocupados)':'nenhuma reserva'),free===0?'zero':''],
-    [dia?'Ocupação':'Ocupação média',pct(S.occ),dia?S.reserved+' de '+S.total:S.nights+' de '+(S.total*S.D)+' diárias',''],
-    [dia?'Reservas ativas':'Diárias reservadas',dia?S.ativas:S.nights,dia?plural(S.ativas,'reserva','reservas')+' no dia':'quarto × noite',''],
+  const d0=state.date;
+  const temTipo=r=>!state.tipo||(r.quartos||[]).some(n=>ROOM_MAP[n]&&ROOM_MAP[n].tipo===state.tipo);
+  const qtdQ=r=>(r.quartos||[]).filter(n=>!state.tipo||(ROOM_MAP[n]&&ROOM_MAP[n].tipo===state.tipo)).length;
+  // Reservados: entram neste dia e ainda não chegaram (status "Reservado")
+  const chegando=dia?reservas.filter(r=>r.in===d0&&!r.chegou&&temTipo(r)):[];
+  // Ativas: já marcadas como hospedadas e ainda no hotel neste dia (status "Hospedado")
+  const hospedadas=dia?reservas.filter(r=>r.in<=d0&&r.out>d0&&r.chegou&&temTipo(r)):[];
+  const qChe=chegando.reduce((a,r)=>a+qtdQ(r),0),qHos=hospedadas.reduce((a,r)=>a+qtdQ(r),0);
+  const kp=dia?[
+    ['Reservados no dia',chegando.length,plural(chegando.length,'reserva','reservas')+' com entrada neste dia · '+qChe+' '+plural(qChe,'quarto','quartos'),''],
+    ['Disponíveis',free,'para este dia',free===0?'zero':''],
+    ['Ocupação',pct(S.occ),S.reserved+' de '+S.total,''],
+    ['Reservas ativas',hospedadas.length,plural(hospedadas.length,'hospedada','hospedadas')+' · '+qHos+' '+plural(qHos,'quarto','quartos'),''],
+  ]:[
+    ['Quartos reservados',S.reserved,'quartos diferentes no período',''],
+    ['Livres no dia mais cheio',free,S.peak?'pico em '+fmtS(S.peakDay)+' ('+S.peak+' ocupados)':'nenhuma reserva',free===0?'zero':''],
+    ['Ocupação média',pct(S.occ),S.nights+' de '+(S.total*S.D)+' diárias',''],
+    ['Diárias reservadas',S.nights,'quarto × noite',''],
   ];
   let h=`<div class="plabel">${esc(plabel(p,state.date))}${state.tipo?' · '+esc(state.tipo):''}</div>
   <div class="kpis">${kp.map(k=>`<div class="kpi ${k[3]}"><small>${k[0]}</small><b>${k[1]}</b><em>${esc(k[2])}</em></div>`).join('')}</div>`;
