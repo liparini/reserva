@@ -573,6 +573,11 @@ function groupRooms(r){
   const ind=new Set(r.individuais||[]),g={};(r.quartos||[]).slice().sort((a,b)=>a-b).forEach(n=>{const t=ROOM_MAP[n]?modoLabel(ROOM_MAP[n].tipo,ind.has(n)):'?';(g[t]=g[t]||[]).push(n)});
   return Object.keys(g).map(t=>`<span class="hi ty"><b>${g[t].length}×</b> ${esc(t)}</span>`).join('');
 }
+function ocupadosHTML(r){
+  const ind=new Set(r.individuais||[]),ns=(r.quartos||[]).slice().sort((a,b)=>a-b);
+  const l=ns.map(n=>ROOM_MAP[n]?`<b>${n}</b> (${esc(modoLabel(ROOM_MAP[n].tipo,ind.has(n)))})`:`<b>${n}</b>`).join(' · ');
+  return `<span class="hi pay">${plural(ns.length,'Quarto ocupado','Quartos ocupados')}: ${l}</span>`;
+}
 function listItems(){
   const [s,e]=range(state.period,state.date),t=todayStr(),q=state.q.trim().toLowerCase();
   let rs=reservas.filter(r=>{
@@ -591,6 +596,7 @@ function listItems(){
       <div class="hl"><span class="hi dt">Reservado para o dia <b>${fmt(r.in)}</b> às 12h · saída em <b>${fmt(r.out)}</b> às 12h</span></div>
       <div class="hl"><span class="hi">${dd} ${plural(dd,'diária','diárias')}</span></div>
       <div class="hl">${groupRooms(r)}</div>
+      ${hosp?`<div class="hl">${ocupadosHTML(r)}</div>`:''}
       ${r.preferido&&ROOM_MAP[r.preferido]?`<div class="hl">${prefChip(r)}</div>`:''}
       ${payLine(r)?`<div class="hl">${payLine(r)}</div>`:''}
       ${r.tel?`<div class="line">Telefone: ${esc(r.tel)}</div>`:''}
