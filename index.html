@@ -133,6 +133,7 @@ td.free.none{color:var(--bad)}
 .tag{display:inline-block;font-size:.7rem;font-weight:700;text-transform:uppercase;letter-spacing:.05em;padding:2px 8px;border-radius:99px;margin-left:8px;background:var(--surface-2);color:var(--muted);vertical-align:2px}
 .tag.now{background:var(--good-soft);color:var(--good)}
 .tag.next{background:var(--accent-soft);color:var(--accent)}
+.tag.out{background:var(--bad-soft);color:var(--bad)}
 .res-act{display:flex;gap:8px;align-items:flex-start}
 .hl{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 0}
 .hi{border-radius:8px;padding:4px 10px;font-size:.88rem;background:var(--accent-soft);color:var(--ink)}
@@ -602,10 +603,10 @@ function listItems(){
   if(!rs.length)return `<div class="empty"><b>Nenhuma reserva ${state.todas?'encontrada':'neste período'}</b>${reservas.length?'Mude o período, o tipo ou a busca.':'Clique em “Nova reserva” para cadastrar a primeira.'}</div>`;
   const nq=rs.reduce((a,r)=>a+(r.quartos||[]).length,0);
   return `<p class="muted" style="margin:0 0 4px">${rs.length} ${plural(rs.length,'reserva','reservas')} · ${nq} ${plural(nq,'quarto','quartos')}</p>`+rs.map(r=>{
-    const nn=diff(r.in,r.out),dd=nn,now=r.in<=t&&r.out>t,next=r.in>t,hosp=!!r.chegou&&r.out>t;
+    const nn=diff(r.in,r.out),dd=nn,fim=r.out<t||(r.out===t&&new Date().getHours()>=12),hosp=!!r.chegou&&!fim;
     const confirm=state.del===r.id;
-    const cb=r.out<=t?'':r.chegou?`<button class="btn sm" data-act="chegadesf" data-id="${esc(r.id)}">Desfazer chegada</button>`:`<button class="btn sm primary" data-act="chegou" data-id="${esc(r.id)}">Marcar chegada</button>`;
-    return `<article class="res"><div class="res-main"><strong class="nm">${esc(r.hospede)}</strong>${hosp?'<span class="tag now">Hospedado</span>':now||next?'<span class="tag next">Reservado</span>':''}
+    const cb=fim?'':r.chegou?`<button class="btn sm" data-act="chegadesf" data-id="${esc(r.id)}">Desfazer chegada</button>`:`<button class="btn sm primary" data-act="chegou" data-id="${esc(r.id)}">Marcar chegada</button>`;
+    return `<article class="res"><div class="res-main"><strong class="nm">${esc(r.hospede)}</strong>${fim?'<span class="tag out">Check-out</span>':hosp?'<span class="tag now">Hospedado</span>':'<span class="tag next">Reservado</span>'}
       <div class="hl"><span class="hi dt">Reservado para o dia <b>${fmt(r.in)}</b> às 12h · saída em <b>${fmt(r.out)}</b> às 12h</span></div>
       <div class="hl"><span class="hi">${dd} ${plural(dd,'diária','diárias')}</span></div>
       <div class="hl">${groupRooms(r)}</div>
