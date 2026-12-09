@@ -767,7 +767,21 @@ document.addEventListener('click',ev=>{
       try{await save(id,d);aviso(on?'Chegada registrada: reserva marcada como hospedado.':'Chegada desfeita.')}
       catch(e){aviso(e.message)}
     };
-    if(on){authPwd=consultaSenha;run()}   // marcar chegada: não pede senha
+    if(on){
+      (async()=>{
+        const r=reservas.find(x=>x.id===id);if(!r)return;
+        try{
+          if(CONFIG.API_URL){
+            const x=await api('chegada',{id});
+            if(!x.ok)throw apiErr(x);
+            reservas=x.reservas;store.quando=new Date();render();
+          }else{
+            r.chegou=new Date().toISOString();lsWrite();render();
+          }
+          aviso('Chegada registrada: reserva marcada como hospedado.');
+        }catch(e){aviso(e.message)}
+      })();
+    }   // marcar chegada: não pede senha
     else protegido('Senha para desfazer a chegada',run);  // desfazer continua pedindo
     return}
   else if(a==='del')state.del=b.dataset.id;
