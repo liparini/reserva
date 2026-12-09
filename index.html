@@ -757,7 +757,19 @@ document.addEventListener('click',ev=>{
   else if(a==='edit'){const id=b.dataset.id;protegido('Senha para editar a reserva',()=>{const r=reservas.find(x=>x.id===id);if(r)openForm(r)});return}
   else if(a==='modo'){const n=+b.dataset.n,i=form.ind.indexOf(n);if(b.dataset.v==='ind'){if(i<0)form.ind.push(n)}else if(i>=0)form.ind.splice(i,1);renderPicker();return}
   else if(a==='tiporeset'){protegido('Senha para restaurar os tipos',()=>{TIPOS_ED={};tiposSave();applyTipos();render();aviso('Tipos originais restaurados.')});return}
-  else if(a==='chegou'||a==='chegadesf'){const id=b.dataset.id,on=a==='chegou';protegido(on?'Senha para registrar a chegada':'Senha para desfazer a chegada',async()=>{const r=reservas.find(x=>x.id===id);if(!r)return;const {id:_i,...d}=r;d.chegou=on?new Date().toISOString():'';d.atualizadoEm=new Date().toISOString();try{await save(id,d);aviso(on?'Chegada registrada: reserva marcada como hospedado.':'Chegada desfeita.')}catch(e){aviso(e.message)}});return}
+  else if(a==='chegou'||a==='chegadesf'){
+    const id=b.dataset.id,on=a==='chegou';
+    const run=async()=>{
+      const r=reservas.find(x=>x.id===id);if(!r)return;
+      const {id:_i,...d}=r;
+      d.chegou=on?new Date().toISOString():'';
+      d.atualizadoEm=new Date().toISOString();
+      try{await save(id,d);aviso(on?'Chegada registrada: reserva marcada como hospedado.':'Chegada desfeita.')}
+      catch(e){aviso(e.message)}
+    };
+    if(on){authPwd=consultaSenha;run()}   // marcar chegada: não pede senha
+    else protegido('Senha para desfazer a chegada',run);  // desfazer continua pedindo
+    return}
   else if(a==='del')state.del=b.dataset.id;
   else if(a==='delno')state.del=null;
   else if(a==='delok'){const id=b.dataset.id;protegido('Senha para excluir a reserva',async p=>{try{await remove(id,p);aviso('Reserva excluída.')}catch(e){aviso(e.message)}state.del=null;render()});return}
