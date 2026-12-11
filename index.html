@@ -130,11 +130,12 @@ td.free.none{color:var(--bad)}
 .res-main{min-width:0;flex:1 1 320px}
 .res-main strong{font-size:1.2rem;font-family:var(--f-head)}
 .res-main .line{margin-top:3px;font-size:.88rem}
+.line.ob{white-space:pre-line}
 .tag{display:inline-block;font-size:.7rem;font-weight:700;text-transform:uppercase;letter-spacing:.05em;padding:2px 8px;border-radius:99px;margin-left:8px;background:var(--surface-2);color:var(--muted);vertical-align:2px}
 .tag.now{background:var(--good-soft);color:var(--good)}
 .tag.next{background:var(--accent-soft);color:var(--accent)}
 .tag.out{background:var(--bad-soft);color:var(--bad)}
-.res-act{display:flex;gap:8px;align-items:flex-start}
+.res-act{display:flex;flex-wrap:wrap;gap:8px;align-items:flex-start}
 .hl{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 0}
 .hi{border-radius:8px;padding:4px 10px;font-size:.88rem;background:var(--accent-soft);color:var(--ink)}
 .hi.ty{background:var(--accent);color:var(--accent-ink)}
@@ -197,6 +198,7 @@ td.free.none{color:var(--bad)}
 #pw .scrim{z-index:60}
 .sync{font:inherit;font-size:.78rem;cursor:pointer}
 .dlg{position:fixed;z-index:61;left:50%;top:50%;transform:translate(-50%,-50%);width:min(380px,calc(100% - 32px));background:var(--surface);border-radius:14px;box-shadow:var(--shadow);padding:20px;display:flex;flex-direction:column;gap:12px}
+#sw .dlg{z-index:42}
 .dlg h2{font-size:1.15rem}
 .dlg .err{color:var(--bad);font-size:.88rem;margin:0;min-height:1.3em}
 .dlg-act{display:flex;gap:10px;justify-content:flex-end}
@@ -228,6 +230,7 @@ td.free.none{color:var(--bad)}
   <main id="view"></main>
 </div>
 <div id="drawer" hidden></div>
+<div id="sw" hidden></div>
 <div id="pw" hidden></div>
 <div id="toast" class="toast" role="status" hidden></div>
 
@@ -346,7 +349,7 @@ function apiErr(r){
   return new Error(m[r.error]||r.mensagem||'Erro no servidor.');
 }
 async function save(id,data){
-  IND_LOC[id]=data.individuais||[];CHE_LOC[id]=data.chegou||'';try{localStorage.setItem(LS_I,JSON.stringify(IND_LOC));localStorage.setItem('hotel-chegadas-v1',JSON.stringify(CHE_LOC))}catch(e){}
+  IND_LOC[id]=data.individuais||[];CHE_LOC[id]=data.chegou||'';SAI_LOC[id]=data.saiu||'';try{localStorage.setItem(LS_I,JSON.stringify(IND_LOC));localStorage.setItem('hotel-chegadas-v1',JSON.stringify(CHE_LOC));localStorage.setItem('hotel-saidas-v1',JSON.stringify(SAI_LOC))}catch(e){}
   if(CONFIG.API_URL){
     const r=await api('save',{senha:authPwd,reserva:{id,...data}});
     if(r.reservas){reservas=r.reservas;store.quando=new Date()}
@@ -431,8 +434,8 @@ async function carregar(){
 function init(){
   if(!CONFIG.API_URL){reservas=lsRead();render();return}
   carregar();
-  setInterval(()=>{if(!form&&$('#pw').hidden&&!document.hidden)carregar()},CONFIG.ATUALIZAR_A_CADA_SEG*1000);
-  document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!form&&$('#pw').hidden)carregar()});
+  setInterval(()=>{if(!form&&!sw&&$('#pw').hidden&&!document.hidden)carregar()},CONFIG.ATUALIZAR_A_CADA_SEG*1000);
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!form&&!sw&&$('#pw').hidden)carregar()});
 }
 
 /* ---------- Cálculos ---------- */
@@ -468,7 +471,7 @@ const pct=x=>Math.round(x*100)+'%';
 
 /* ---------- Render ---------- */
 function render(){
-  reservas.forEach(r=>{if(!Array.isArray(r.individuais))r.individuais=IND_LOC[r.id]||[];if(r.chegou===undefined||r.chegou===null)r.chegou=CHE_LOC[r.id]||''});
+  reservas.forEach(r=>{if(!Array.isArray(r.individuais))r.individuais=IND_LOC[r.id]||[];if(r.chegou===undefined||r.chegou===null)r.chegou=CHE_LOC[r.id]||'';if(r.saiu===undefined||r.saiu===null)r.saiu=SAI_LOC[r.id]||''});
   $('#toolbar').innerHTML=toolbarHTML();
   $('#view').innerHTML=viewHTML();
   document.querySelectorAll('#tabs button').forEach(b=>b.setAttribute('aria-selected',b.dataset.v===state.tab));
@@ -603,7 +606,7 @@ function listItems(){
   if(!rs.length)return `<div class="empty"><b>Nenhuma reserva ${state.todas?'encontrada':'neste período'}</b>${reservas.length?'Mude o período, o tipo ou a busca.':'Clique em “Nova reserva” para cadastrar a primeira.'}</div>`;
   const nq=rs.reduce((a,r)=>a+(r.quartos||[]).length,0);
   return `<p class="muted" style="margin:0 0 4px">${rs.length} ${plural(rs.length,'reserva','reservas')} · ${nq} ${plural(nq,'quarto','quartos')}</p>`+rs.map(r=>{
-    const nn=diff(r.in,r.out),dd=nn,fim=r.out<t||(r.out===t&&new Date().getHours()>=12),hosp=!!r.chegou&&!fim;
+    const nn=diff(r.in,r.out),dd=nn,fim=isFim(r),hosp=!!r.chegou&&!fim;
     const confirm=state.del===r.id;
     const cb=fim?'':r.chegou?`<button class="btn sm" data-act="chegadesf" data-id="${esc(r.id)}">Desfazer chegada</button>`:`<button class="btn sm primary" data-act="chegou" data-id="${esc(r.id)}">Marcar chegada</button>`;
     return `<article class="res"><div class="res-main"><strong class="nm">${esc(r.hospede)}</strong>${fim?'<span class="tag out">Check-out</span>':hosp?'<span class="tag now">Hospedado</span>':'<span class="tag next">Reservado</span>'}
@@ -614,9 +617,9 @@ function listItems(){
       ${r.preferido&&ROOM_MAP[r.preferido]?`<div class="hl">${prefChip(r)}</div>`:''}
       ${payLine(r)?`<div class="hl">${payLine(r)}</div>`:''}
       ${r.tel?`<div class="line">Telefone: ${esc(r.tel)}</div>`:''}
-      ${r.obs?`<div class="line"><b>Observação:</b> ${esc(r.obs)}</div>`:''}</div>
+      ${r.obs?`<div class="line ob"><b>Observação:</b> ${esc(r.obs)}</div>`:''}</div>
       <div class="res-act">${confirm?`<button class="btn sm danger" data-act="delok" data-id="${esc(r.id)}">Confirmar exclusão</button><button class="btn sm" data-act="delno">Cancelar</button>`
-        :`${cb}<button class="btn sm" data-act="edit" data-id="${esc(r.id)}">Editar</button><button class="btn sm" data-act="del" data-id="${esc(r.id)}">Excluir</button>`}</div></article>`;
+        :`${cb}${acoes(r,fim,hosp,t)}<button class="btn sm" data-act="edit" data-id="${esc(r.id)}">Editar</button><button class="btn sm" data-act="del" data-id="${esc(r.id)}">Excluir</button>`}</div></article>`;
   }).join('');
 }
 function reservasHTML(){
@@ -735,10 +738,86 @@ async function submitForm(ev){
   if(valor!==null&&(!isFinite(valor)||valor<0)){err.textContent='Informe um valor válido, por exemplo 450,00.';$('#f-valor').focus();return}
   const old=reservas.find(r=>r.id===form.id);
   const data={hospede:nome,tel:form.tel.trim(),in:form.in,out:form.out,obs:(form.obs||'').trim(),valor,pagamento:form.pagamento||'',preferido:+form.preferido||null,quartos:form.quartos.slice().sort((a,b)=>a-b),individuais:form.ind.filter(n=>form.quartos.includes(n)&&ROOM_MAP[n]&&isDuplo(ROOM_MAP[n].tipo)).sort((a,b)=>a-b),
-    chegou:(old&&old.chegou)||'',criadoEm:(old&&old.criadoEm)||new Date().toISOString(),atualizadoEm:new Date().toISOString()};
+    chegou:(old&&old.chegou)||'',saiu:(old&&old.saiu)||'',criadoEm:(old&&old.criadoEm)||new Date().toISOString(),atualizadoEm:new Date().toISOString()};
   const btn=ev.submitter,txt=btn?btn.textContent:'';if(btn){btn.disabled=true;btn.textContent='Salvando…'}
   try{await save(form.id||newId(),data);state.date=data.in;closeForm();render();aviso('Reserva salva.')}
   catch(e){err.textContent=(e&&e.message)||'Não foi possível salvar.';if(btn){btn.disabled=false;btn.textContent=txt}}
+}
+
+/* ---------- Troca de quarto e check-out antecipado ---------- */
+let sw=null,SAI_LOC={};try{SAI_LOC=JSON.parse(localStorage.getItem('hotel-saidas-v1')||'{}')}catch(e){}
+const isFim=r=>!!r.saiu||r.out<todayStr()||(r.out===todayStr()&&new Date().getHours()>=12);
+const MOTIVOS=['Ar-condicionado com defeito','Problema hidráulico','Barulho','Manutenção/limpeza','Pedido do hóspede','Upgrade'];
+const acoes=(r,fim,hosp,t)=>(hosp?`<button class="btn sm" data-act="saida" data-id="${esc(r.id)}">Fazer check-out</button>`:'')+(fim?'':`<button class="btn sm" data-act="troca" data-id="${esc(r.id)}">Trocar quarto</button>`)+(r.saiu&&r.out>=t&&/\[Check-out registrado/.test(r.obs||'')?`<button class="btn sm" data-act="saidadesf" data-id="${esc(r.id)}">Desfazer check-out</button>`:'');
+function closeSw(){sw=null;const e=$('#sw');e.hidden=true;e.innerHTML='';document.body.classList.remove('lock')}
+function openSw(kind,id){
+  const r=reservas.find(x=>x.id===id);if(!r)return;const t=todayStr();
+  sw={kind,id,old:(r.quartos||[])[0],novo:0,ind:false,motivo:'',obs:'',data:r.in>t?r.in:(t<r.out?t:addDays(r.out,-1))};
+  const el=$('#sw'),qs=(r.quartos||[]).slice().sort((a,b)=>a-b);el.hidden=false;document.body.classList.add('lock');
+  if(kind==='saida'){
+    const ant=r.out>t;
+    el.innerHTML=`<div class="scrim" data-act="swclose"></div><form class="dlg" id="sof" role="dialog" aria-modal="true" aria-label="Check-out"><h2>Check-out</h2>
+    <p style="margin:0"><b>${esc(r.hospede)}</b><br><span class="muted">Quartos ${qs.join(', ')} · saída prevista ${fmt(r.out)} às 12h</span></p>
+    <p class="hint">${ant?'A estadia termina hoje ('+fmtS(t)+') em vez de '+fmtS(r.out)+' e os quartos ficam livres a partir de hoje. Se o valor mudar, ajuste em Editar.':'O check-out será registrado agora, mesmo antes das 12h.'}</p>
+    <label class="fld">Observação (opcional)<input type="text" id="sw-obs"></label><p class="err" id="sw-err" role="alert"></p>
+    <div class="dlg-act"><button type="button" class="btn" data-act="swclose">Cancelar</button><button type="submit" class="btn primary">Confirmar check-out</button></div></form>`;return}
+  el.innerHTML=`<div class="scrim" data-act="swclose"></div><form class="drawer" id="swf" autocomplete="off" role="dialog" aria-modal="true" aria-label="Trocar quarto">
+  <header><h2>Trocar quarto</h2><button type="button" class="x" data-act="swclose" aria-label="Fechar">×</button></header><div class="body">
+  <p class="hint"><b>${esc(r.hospede)}</b> · ${fmt(r.in)} a ${fmt(r.out)}</p>
+  <label class="fld">Quarto que sai<select id="sw-old">${qs.map(n=>`<option value="${n}">${n} · ${esc(ROOM_MAP[n]?ROOM_MAP[n].tipo:'')}</option>`).join('')}</select></label>
+  <label class="fld">Trocar a partir de<input type="date" id="sw-data" value="${sw.data}" min="${r.in}" max="${addDays(r.out,-1)}"></label>
+  <label class="fld">Motivo da troca<input type="text" id="sw-motivo" required></label>
+  <div class="chips">${MOTIVOS.map(m=>`<button type="button" class="chip" data-act="swmot" data-m="${esc(m)}">${esc(m)}</button>`).join('')}</div>
+  <div id="sw-pick"></div></div>
+  <footer><p class="err" id="sw-err" role="alert"></p><button type="button" class="btn" data-act="swclose">Cancelar</button><span class="sp"></span><button type="submit" class="btn primary">Confirmar troca</button></footer></form>`;
+  renderSwPick();
+}
+function renderSwPick(){
+  const r=reservas.find(x=>x.id===sw.id),el=$('#sw-pick');if(!r||!el)return;
+  if(!sw.data||sw.data<r.in||sw.data>=r.out){el.innerHTML='<p class="hint">Escolha uma data dentro da estadia.</p>';return}
+  const occ=occupiedSet(sw.data,r.out,r.id),own=new Set(r.quartos||[]);
+  if(sw.novo&&(occ.has(sw.novo)||own.has(sw.novo)))sw.novo=0;
+  const nt=sw.novo?ROOM_MAP[sw.novo].tipo:'';
+  el.innerHTML=`<div class="pk-sum">${sw.novo?'Quarto <b>'+sw.old+'</b> → <b>'+sw.novo+'</b> ('+esc(nt)+') de '+fmtS(sw.data)+' a '+fmtS(r.out):'Escolha o novo quarto (livre de '+fmtS(sw.data)+' a '+fmtS(r.out)+')'}</div>`
+  +TYPES.map(t=>`<section class="pk-type"><div class="pk-head"><b>${esc(t)}</b></div><div class="chips">${BY_TYPE[t].map(q=>{const bad=occ.has(q.n)||own.has(q.n);return `<button type="button" class="chip${sw.novo===q.n?' on':''}" data-act="swpick" data-n="${q.n}"${bad?' disabled':''}>${q.n}</button>`}).join('')}</div></section>`).join('')
+  +(nt&&isDuplo(nt)?`<div class="vrow"><b>${sw.novo}</b><span class="seg"><button type="button" data-act="swmodo" data-v="dup" aria-pressed="${!sw.ind}">Duplo</button><button type="button" data-act="swmodo" data-v="ind" aria-pressed="${sw.ind}">Individual</button></span></div>`:'');
+}
+async function submitSw(ev){
+  ev.preventDefault();const err=$('#sw-err');err.textContent='';
+  const r=reservas.find(x=>x.id===sw.id),mot=(sw.motivo||'').trim();
+  if(!r){closeSw();return}
+  if(!sw.data||sw.data<r.in||sw.data>=r.out){err.textContent='Data fora da estadia.';return}
+  if(!sw.novo){err.textContent='Escolha o novo quarto.';return}
+  if(!mot){err.textContent='Informe o motivo da troca.';return}
+  const btn=ev.submitter;btn.disabled=true;let ok=false;
+  try{await protegido('Senha para trocar o quarto',async()=>{await trocar(r,sw.old,sw.novo,sw.data,mot,sw.ind);ok=true})}
+  catch(e){err.textContent=(e&&e.message)||'Não foi possível trocar.'}
+  if(ok){closeSw();aviso('Quarto trocado.')}else btn.disabled=false;
+}
+async function trocar(r,de,para,S,mot,ind){
+  const now=new Date().toISOString(),hoje=todayStr(),{id,...d}=r;
+  const log='[Troca de quarto em '+fmtS(S)+': '+de+' → '+para+' · Motivo: '+mot+']',obs=(r.obs?r.obs.trim()+'\n':'')+log;
+  const outros=(r.quartos||[]).filter(n=>n!==de),iv=n=>(r.individuais||[]).includes(n),dup=isDuplo(ROOM_MAP[para].tipo);
+  if(S===r.in){await save(id,{...d,quartos:[...outros,para].sort((a,b)=>a-b),individuais:[...(r.individuais||[]).filter(n=>n!==de),...(ind&&dup?[para]:[])],obs,atualizadoEm:now});return}
+  const base={hospede:r.hospede,tel:r.tel||'',pagamento:r.pagamento||'',valor:null,preferido:null,obs,chegou:r.chegou||'',criadoEm:now,atualizadoEm:now};
+  await save(newId(),{...base,in:S,out:r.out,quartos:[para],individuais:ind&&dup?[para]:[],saiu:''});
+  const saiu=S<=hoje?now:'';
+  if(outros.length){
+    await save(id,{...d,quartos:outros,individuais:(r.individuais||[]).filter(n=>n!==de),obs,atualizadoEm:now});
+    await save(newId(),{...base,in:r.in,out:S,quartos:[de],individuais:iv(de)?[de]:[],saiu});
+  }else await save(id,{...d,out:S,obs,saiu,atualizadoEm:now});
+}
+async function submitSaida(ev){
+  ev.preventDefault();const err=$('#sw-err');err.textContent='';
+  const btn=ev.submitter;btn.disabled=true;let ok=false;
+  try{await protegido('Senha para registrar o check-out',async()=>{
+    const r=reservas.find(x=>x.id===sw.id);if(!r)throw new Error('Reserva não encontrada.');
+    const t=todayStr(),n=new Date(),out=r.out>t?t:r.out;
+    if(out<=r.in)throw new Error('O hóspede chegou hoje; para cancelar a estadia use Editar ou Excluir.');
+    const ex=(sw.obs||'').trim(),log='[Check-out registrado em '+fmtS(t)+' às '+pad(n.getHours())+':'+pad(n.getMinutes())+(out<r.out?' · saída prevista '+fmtS(r.out):'')+(ex?' · '+ex:'')+']';
+    const {id,...d}=r;await save(id,{...d,out,saiu:n.toISOString(),obs:(r.obs?r.obs.trim()+'\n':'')+log,atualizadoEm:n.toISOString()});ok=true})}
+  catch(e){err.textContent=(e&&e.message)||'Não foi possível registrar.'}
+  if(ok){closeSw();aviso('Check-out registrado. Quartos liberados.')}else btn.disabled=false;
 }
 
 /* ---------- Eventos ---------- */
@@ -784,6 +863,12 @@ document.addEventListener('click',ev=>{
     }   // marcar chegada: não pede senha
     else protegido('Senha para desfazer a chegada',run);  // desfazer continua pedindo
     return}
+  else if(a==='troca'||a==='saida'){openSw(a,b.dataset.id);return}
+  else if(a==='swclose'){closeSw();return}
+  else if(a==='swmot'){sw.motivo=b.dataset.m;$('#sw-motivo').value=sw.motivo;return}
+  else if(a==='swpick'){const n=+b.dataset.n;sw.novo=sw.novo===n?0:n;sw.ind=false;renderSwPick();return}
+  else if(a==='swmodo'){sw.ind=b.dataset.v==='ind';renderSwPick();return}
+  else if(a==='saidadesf'){const id=b.dataset.id;protegido('Senha para desfazer o check-out',async()=>{const r=reservas.find(x=>x.id===id);if(!r)return;const {id:_i,...d}=r;d.saiu='';d.atualizadoEm=new Date().toISOString();try{await save(id,d);aviso('Check-out desfeito. Se a saída foi antecipada, ajuste a data em Editar.')}catch(e){aviso(e.message)}});return}
   else if(a==='del')state.del=b.dataset.id;
   else if(a==='delno')state.del=null;
   else if(a==='delok'){const id=b.dataset.id;protegido('Senha para excluir a reserva',async p=>{try{await remove(id,p);aviso('Reserva excluída.')}catch(e){aviso(e.message)}state.del=null;render()});return}
@@ -803,14 +888,16 @@ document.addEventListener('change',ev=>{
   if(t.id==='dt'&&t.value){state.date=t.value;render()}
   else if(t.id==='tp'){state.tipo=t.value;render()}
   else if(t.id==='todas'){state.todas=t.checked;render()}
+  else if(t.id==='sw-old'){sw.old=+t.value;sw.novo=0;renderSwPick()}
+  else if(t.id==='sw-data'){sw.data=t.value;renderSwPick()}
   else if(t.classList.contains('rt'))setTipo(+t.dataset.n,t.value)
 });
 document.addEventListener('input',ev=>{
   if(ev.target.id==='q'){state.q=ev.target.value;$('#lista').innerHTML=listItems()}
-  else onFormInput(ev);
+  else if(ev.target.id==='sw-motivo')sw.motivo=ev.target.value;else if(ev.target.id==='sw-obs')sw.obs=ev.target.value;else onFormInput(ev);
 });
-document.addEventListener('submit',ev=>{if(ev.target.id==='f')submitForm(ev)});
-document.addEventListener('keydown',ev=>{if(ev.key!=='Escape')return;const c=$('#pw-cancel');if(c)c.click();else if(form&&$('#pw').hidden)closeForm()});
+document.addEventListener('submit',ev=>{if(ev.target.id==='f')submitForm(ev);else if(ev.target.id==='swf')submitSw(ev);else if(ev.target.id==='sof')submitSaida(ev)});
+document.addEventListener('keydown',ev=>{if(ev.key!=='Escape')return;const c=$('#pw-cancel');if(c)c.click();else if(form&&$('#pw').hidden)closeForm();else if(sw&&$('#pw').hidden)closeSw()});
 
 render();
 init();
