@@ -598,7 +598,7 @@ function ocupadosHTML(r){
 function listItems(){
   const [s,e]=range(state.period,state.date),t=todayStr(),q=state.q.trim().toLowerCase();
   let rs=reservas.filter(r=>{
-    if(!state.todas&&!overlap(r,s,e))return false;
+    if(!state.todas&&!overlap(r,s,e)&&!(state.period==='dia'&&saiEm(r,s)))return false;
     if(state.tipo&&!(r.quartos||[]).some(n=>ROOM_MAP[n]&&ROOM_MAP[n].tipo===state.tipo))return false;
     if(q&&!(`${r.hospede} ${r.tel||''} ${(r.quartos||[]).join(' ')} ${r.obs||''}`.toLowerCase().includes(q)))return false;
     return true;
@@ -746,7 +746,7 @@ async function submitForm(ev){
 
 /* ---------- Troca de quarto e check-out antecipado ---------- */
 let sw=null,SAI_LOC={};try{SAI_LOC=JSON.parse(localStorage.getItem('hotel-saidas-v1')||'{}')}catch(e){}
-const isFim=r=>!!r.saiu||r.out<todayStr()||(r.out===todayStr()&&new Date().getHours()>=12);
+const isFim=r=>!!r.saiu||r.out<todayStr()||(r.out===todayStr()&&!r.chegou&&new Date().getHours()>=12);
 const MOTIVOS=['Ar-condicionado com defeito','Problema hidráulico','Barulho','Manutenção/limpeza','Pedido do hóspede','Upgrade'];
 const acoes=(r,fim,hosp,t)=>(hosp?`<button class="btn sm" data-act="saida" data-id="${esc(r.id)}">Fazer check-out</button>`:'')+(fim?'':`<button class="btn sm" data-act="troca" data-id="${esc(r.id)}">Trocar quarto</button>`)+(r.saiu&&r.out>=t&&/\[Check-out registrado/.test(r.obs||'')?`<button class="btn sm" data-act="saidadesf" data-id="${esc(r.id)}">Desfazer check-out</button>`:'');
 function closeSw(){sw=null;const e=$('#sw');e.hidden=true;e.innerHTML='';document.body.classList.remove('lock')}
@@ -898,6 +898,32 @@ document.addEventListener('input',ev=>{
 });
 document.addEventListener('submit',ev=>{if(ev.target.id==='f')submitForm(ev);else if(ev.target.id==='swf')submitSw(ev);else if(ev.target.id==='sof')submitSaida(ev)});
 document.addEventListener('keydown',ev=>{if(ev.key!=='Escape')return;const c=$('#pw-cancel');if(c)c.click();else if(form&&$('#pw').hidden)closeForm();else if(sw&&$('#pw').hidden)closeSw()});
+
+/* ---------- Check-out no próprio dia ---------- */
+// ignora o trecho antigo de uma troca de quarto (o hóspede não está saindo)
+const ehTroca=r=>reservas.some(x=>x.id!==r.id&&x.hospede===r.hospede&&x.in===r.out&&/\[Troca de quarto/.test(x.obs||''));
+const saiEm=(r,d)=>r.out===d&&!ehTroca(r);
+
+function saidasHTML(){
+  const d=state.date,hoje=todayStr();
+  const lista=reservas.filter(r=>saiEm(r,d)&&(!state.tipo||(r.quartos||[]).some(n=>ROOM_MAP[n]&&ROOM_MAP[n].tipo===state.tipo)));
+  const itens=lista.map(r=>{
+    const tag=r.saiu?['out','Check-out feito']:d<hoje?['out','Saiu']:!r.chegou?['next','Chegada não marcada']:['now',d===hoje?'Aguardando check-out':'Sai neste dia'];
+    const botao=d===hoje&&r.chegou&&!r.saiu?`<button class="btn sm primary" data-act="saida" data-id="${esc(r.id)}">Fazer check-out</button>`:'';
+    return `<article class="res"><div class="res-main"><strong>${esc(r.hospede)}</strong><span class="tag ${tag[0]}">${tag[1]}</span>
+      <div class="line">Quartos <b>${(r.quartos||[]).join(', ')}</b> · entrada ${fmt(r.in)}${r.tel?' · '+esc(r.tel):''}</div>
+      ${payLine(r)?`<div class="hl">${payLine(r)}</div>`:''}</div>
+      <div class="res-act">${botao}<button class="btn sm" data-act="edit" data-id="${esc(r.id)}">Editar</button></div></article>`;
+  }).join('');
+  return `<section class="panel"><h2>Check-outs do dia <small>${lista.length} ${plural(lista.length,'reserva','reservas')}</small></h2>${itens||'<p class="muted" style="margin:0">Ninguém sai neste dia.</p>'}</section>`;
+}
+
+const painelOriginal=painelHTML;
+painelHTML=function(){
+  const html=painelOriginal();
+  if(state.period!=='dia')return html;
+  return html.replace('<section class="panel"><h2>Por tipo de quarto',m=>saidasHTML()+m);
+};
 
 render();
 init();
