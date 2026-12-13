@@ -224,7 +224,7 @@ td.free.none{color:var(--bad)}
     <button role="tab" data-act="tab" data-v="painel">Disponibilidade</button>
     <button role="tab" data-act="tab" data-v="reservas">Reservas</button>
     <button role="tab" data-act="tab" data-v="mapa">Mapa de quartos</button>
-    <button role="tab" data-act="tab" data-v="quartos">Tipos de quartos</button>
+    <button role="tab" data-act="tab" data-v="quartos">Quartos e defeitos</button>
   </nav>
   <div class="toolbar" id="toolbar"></div>
   <main id="view"></main>
@@ -432,13 +432,14 @@ async function carregar(){
     }
     if(!r.ok)throw apiErr(r);
     reservas=r.reservas;store.err='';store.quando=new Date();
+    if(Array.isArray(r.defeitos)){DEFEITOS=r.defeitos;defNaPlanilha=true}
   }catch(e){store.err='Sem conexão com a planilha. Toque aqui para tentar de novo.'}
   finally{store.busy=false;render()}
 }
 function init(){
   if(!CONFIG.API_URL){reservas=lsRead();render();return}
   carregar();
-  setInterval(()=>{if(!form&&!sw&&$('#pw').hidden&&!document.hidden)carregar()},CONFIG.ATUALIZAR_A_CADA_SEG*1000);
+  setInterval(()=>{if(!form&&!sw&&$('#pw').hidden&&!document.hidden&&!(document.activeElement&&document.activeElement.closest&&document.activeElement.closest('#def')))carregar()},CONFIG.ATUALIZAR_A_CADA_SEG*1000);
   document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!form&&!sw&&$('#pw').hidden)carregar()});
 }
 
@@ -504,7 +505,7 @@ function viewHTML(){
 
 function quartosHTML(){
   const ed=Object.keys(TIPOS_ED).length;
-  let h=`<section class="panel"><h2>Tipo de cada quarto <small>mude quando o quarto for reaproveitado (ex.: de casal para duplo)</small></h2>
+  let h=defeitosHTML()+`<section class="panel"><h2>Tipo de cada quarto <small>mude quando o quarto for reaproveitado (ex.: de casal para duplo)</small></h2>
   <p class="note" style="margin:0 0 12px">A alteração vale para disponibilidade, mapa e reservas, e fica salva neste navegador. ${ed?'<button class="btn sm" data-act="tiporeset">Restaurar tipos originais</button>':''}</p>
   <div class="scroll"><table><thead><tr><th>Quarto</th><th>Tipo atual</th><th>Tipo original</th></tr></thead><tbody>`;
   Object.keys(ALAS).forEach(a=>{
@@ -555,14 +556,14 @@ function boardHTML(){
   const d=state.date,occ={};
   reservas.forEach(r=>{if(r.in<=d&&r.out>d)(r.quartos||[]).forEach(n=>occ[n]=r)});
   const types=TYPES.filter(t=>!state.tipo||t===state.tipo);
-  let h=`<section class="panel"><h2>Quartos do dia <small>clique num quarto livre para reservar, ou num ocupado para editar</small></h2>`;
+  let h=`<section class="panel"><h2>Quartos do dia <small>clique num quarto livre para reservar, ou num ocupado para editar</small></h2>`+avisoDefeitos(ROOMS.filter(r=>!state.tipo||r.tipo===state.tipo).map(r=>r.n));
   types.forEach(t=>{
     const rs=BY_TYPE[t],nf=rs.filter(r=>!occ[r.n]).length;
     h+=`<div class="board-type"><h3>${esc(t)}<span>${nf} ${plural(nf,'livre','livres')} de ${rs.length}</span></h3><div class="tiles">`;
     rs.forEach(r=>{
       const o=occ[r.n];
-      h+=o?`<button class="tile occ" data-act="edit" data-id="${esc(o.id)}" title="${esc(o.hospede)}"><b>${r.n}</b><span>${esc(o.hospede)}${(o.individuais||[]).includes(r.n)&&isDuplo(r.tipo)?' · individual':''}</span></button>`
-          :`<button class="tile" data-act="newat" data-n="${r.n}" data-d="${d}"><b>${r.n}</b><span>livre</span></button>`;
+      h+=o?`<button class="tile occ" data-act="edit" data-id="${esc(o.id)}" title="${esc(o.hospede)}"><b>${r.n}${marca(r.n)}</b><span>${esc(o.hospede)}${(o.individuais||[]).includes(r.n)&&isDuplo(r.tipo)?' · individual':''}</span></button>`
+          :`<button class="tile" data-act="newat" data-n="${r.n}" data-d="${d}"><b>${r.n}${marca(r.n)}</b><span>livre</span></button>`;
     });
     h+='</div></div>';
   });
@@ -647,7 +648,7 @@ function mapaHTML(){
     const rs=ROOMS.filter(r=>r.ala===a&&(!state.tipo||r.tipo===state.tipo));if(!rs.length)return;
     h+=`<tr class="ala"><th colspan="${D+1}">${ALAS[a]}</th></tr>`;
     rs.forEach(r=>{
-      h+=`<tr><th class="rn"><b>${r.n}</b><span>${esc(r.tipo)}</span></th>`;
+      h+=`<tr><th class="rn"><b>${r.n}${marca(r.n)}</b><span>${esc(r.tipo)}</span></th>`;
       days.forEach(d=>{
         const x=occ[r.n]&&occ[r.n][d],w=parse(d).getUTCDay(),we=w===0||w===6?' we':'';
         h+=x?`<td><button class="cell occ${x.in===d?' st':''}${we}" data-act="edit" data-id="${esc(x.id)}" title="${esc(r.n+' · '+x.hospede+' · '+fmtS(x.in)+' a '+fmtS(x.out))}" aria-label="${esc(r.n+' ocupado, '+x.hospede)}"></button></td>`
@@ -693,12 +694,12 @@ function renderPicker(note){
   if(!a||!b||b<=a){nn.textContent='';el.innerHTML='<p class="hint">Informe o check-in e um check-out posterior para ver os quartos livres.</p>';renderPref();return}
   const n=diff(a,b);nn.textContent=n+' '+plural(n,'diária','diárias')+' por quarto · check-in e check-out sempre às 12h.';
   const occ=occupiedSet(a,b,form.id),sel=form.quartos.slice().sort((x,y)=>x-y);
-  let h=`<div class="pk-sum"><strong>${sel.length}</strong> ${plural(sel.length,'quarto selecionado','quartos selecionados')}${sel.length?': '+sel.join(', '):'. Escolha abaixo pelo tipo (+ / −) ou clicando nos números.'}</div>${note?`<p class="pk-note">${esc(note)}</p>`:''}`;
+  let h=`<div class="pk-sum"><strong>${sel.length}</strong> ${plural(sel.length,'quarto selecionado','quartos selecionados')}${sel.length?': '+sel.join(', '):'. Escolha abaixo pelo tipo (+ / −) ou clicando nos números.'}</div>${note?`<p class="pk-note">${esc(note)}</p>`:''}${avisoDefeitos(sel)}`;
   TYPES.forEach((t,ti)=>{
     const rs=BY_TYPE[t],free=rs.filter(r=>!occ.has(r.n)).length,ns=rs.filter(r=>form.quartos.includes(r.n)).length;
     h+=`<section class="pk-type"><div class="pk-head"><div><b>${esc(t)}</b> <span class="muted">${free} ${plural(free,'livre','livres')} de ${rs.length}</span></div>
     <div class="step"><button type="button" data-act="dec" data-ti="${ti}" aria-label="Menos um quarto ${esc(t)}"${ns?'':' disabled'}>−</button><output>${ns}</output><button type="button" data-act="inc" data-ti="${ti}" aria-label="Mais um quarto ${esc(t)}"${ns>=free?' disabled':''}>+</button></div></div>
-    <div class="chips">${rs.map(r=>{const o=occ.has(r.n),on=form.quartos.includes(r.n);return `<button type="button" class="chip${on?' on':''}" data-act="toggle" data-n="${r.n}" aria-pressed="${on}"${o?' disabled title="Ocupado no período"':''}>${r.n}${+form.preferido===r.n?' ★':''}</button>`}).join('')}</div>${vendaHTML(t,rs)}</section>`;
+    <div class="chips">${rs.map(r=>{const o=occ.has(r.n),on=form.quartos.includes(r.n);return `<button type="button" class="chip${on?' on':''}" data-act="toggle" data-n="${r.n}" aria-pressed="${on}"${o?' disabled title="Ocupado no período"':''}>${r.n}${+form.preferido===r.n?' ★':''}${marca(r.n)}</button>`}).join('')}</div>${vendaHTML(t,rs)}</section>`;
   });
   el.innerHTML=h;renderPref();
 }
@@ -783,7 +784,7 @@ function renderSwPick(){
   if(sw.novo&&(occ.has(sw.novo)||own.has(sw.novo)))sw.novo=0;
   const nt=sw.novo?ROOM_MAP[sw.novo].tipo:'';
   el.innerHTML=`<div class="pk-sum">${sw.novo?'Quarto <b>'+sw.old+'</b> → <b>'+sw.novo+'</b> ('+esc(nt)+') de '+fmtS(sw.data)+' a '+fmtS(r.out):'Escolha o novo quarto (livre de '+fmtS(sw.data)+' a '+fmtS(r.out)+')'}</div>`
-  +TYPES.map(t=>`<section class="pk-type"><div class="pk-head"><b>${esc(t)}</b></div><div class="chips">${BY_TYPE[t].map(q=>{const bad=occ.has(q.n)||own.has(q.n);return `<button type="button" class="chip${sw.novo===q.n?' on':''}" data-act="swpick" data-n="${q.n}"${bad?' disabled':''}>${q.n}</button>`}).join('')}</div></section>`).join('')
+  +TYPES.map(t=>`<section class="pk-type"><div class="pk-head"><b>${esc(t)}</b></div><div class="chips">${BY_TYPE[t].map(q=>{const bad=occ.has(q.n)||own.has(q.n);return `<button type="button" class="chip${sw.novo===q.n?' on':''}" data-act="swpick" data-n="${q.n}"${bad?' disabled':''}>${q.n}${marca(q.n)}</button>`}).join('')}</div></section>`).join('')
   +(nt&&isDuplo(nt)?`<div class="vrow"><b>${sw.novo}</b><span class="seg"><button type="button" data-act="swmodo" data-v="dup" aria-pressed="${!sw.ind}">Duplo</button><button type="button" data-act="swmodo" data-v="ind" aria-pressed="${sw.ind}">Individual</button></span></div>`:'');
 }
 async function submitSw(ev){
@@ -928,6 +929,70 @@ painelHTML=function(){
   if(state.period!=='dia')return html;
   return html.replace('<section class="panel"><h2>Por tipo de quarto',m=>saidasHTML()+m);
 };
+
+/* ---------- Defeitos dos quartos (salvos na planilha) ---------- */
+const LS_D='hotel-defeitos-v1';
+let DEFEITOS=[];try{DEFEITOS=JSON.parse(localStorage.getItem(LS_D)||'[]')}catch(e){}
+const rascunho={q:'',texto:'',data:''};
+const abertos=n=>DEFEITOS.filter(x=>x.q===n&&!x.fim);
+const marca=n=>abertos(n).length?` <span title="${esc(abertos(n).map(x=>x.texto).join(' · '))}">⚠</span>`:'';
+function avisoDefeitos(ns){
+  const l=ns.filter(n=>abertos(n).length).map(n=>`<b>${n}</b>: ${esc(abertos(n).map(x=>x.texto).join(', '))}`);
+  return l.length?`<p class="pk-note">⚠ Com defeito · ${l.join(' | ')}</p>`:'';
+}
+let LOCAIS=DEFEITOS.slice(),defNaPlanilha=false;
+const pendentes=()=>defNaPlanilha?LOCAIS.filter(l=>!DEFEITOS.some(d=>d.id===l.id)):[];
+function guardarLocais(){try{localStorage.setItem(LS_D,JSON.stringify(LOCAIS))}catch(e){aviso('Não foi possível salvar neste navegador.')}}
+async function gravarDefeito(defeito,excluirId){
+  if(defNaPlanilha){
+    const r=await api(excluirId?'defeito_excluir':'defeito_salvar',excluirId?{senha:authPwd,id:excluirId}:{senha:authPwd,defeito});
+    if(!r.ok)throw apiErr(r);
+    DEFEITOS=r.defeitos;
+    if(excluirId){LOCAIS=LOCAIS.filter(d=>d.id!==excluirId);guardarLocais()}
+  }else{
+    const id=excluirId||defeito.id,i=DEFEITOS.findIndex(d=>d.id===id);
+    if(excluirId)DEFEITOS=DEFEITOS.filter(d=>d.id!==id);else if(i>=0)DEFEITOS[i]=defeito;else DEFEITOS.push(defeito);
+    LOCAIS=DEFEITOS.slice();guardarLocais();
+  }
+  render();
+}
+function defeitosHTML(){
+  const hoje=todayStr();
+  const ab=DEFEITOS.filter(x=>!x.fim).sort((a,b)=>a.q-b.q||a.ini.localeCompare(b.ini));
+  const ok=DEFEITOS.filter(x=>x.fim).sort((a,b)=>b.fim.localeCompare(a.fim));
+  const del=x=>`<button class="btn sm" data-act="def-del" data-id="${x.id}">Excluir</button>`;
+  return `<section class="panel" id="def"><h2>Defeitos dos quartos <small>${ab.length} em aberto</small></h2>
+  ${CONFIG.API_URL&&!defNaPlanilha?'<p class="pk-note">Os defeitos ainda estão só neste aparelho: o servidor da planilha precisa ser atualizado.</p>':''}
+  ${pendentes().length?`<p><button type="button" class="btn sm" data-act="def-enviar">Enviar ${pendentes().length} defeito(s) deste aparelho para a planilha</button></p>`:''}
+  <div class="filters">
+    <select id="def-q" aria-label="Quarto"><option value="">Quarto</option>${ROOMS.map(r=>`<option value="${r.n}"${+rascunho.q===r.n?' selected':''}>${r.n}</option>`).join('')}</select>
+    <input type="search" id="def-texto" list="def-lista" placeholder="Defeito (ex.: Vaso entupido)" value="${esc(rascunho.texto)}" aria-label="Defeito">
+    <datalist id="def-lista"><option value="Vaso entupido"></option><option value="Ar só ventila"></option><option value="TV só com 2 canais"></option></datalist>
+    <label class="chk">Data do defeito <input type="date" id="def-data" value="${rascunho.data||hoje}"></label>
+    <button type="button" class="btn primary" data-act="def-add">Incluir defeito</button>
+  </div>
+  ${ab.map(x=>`<div class="res"><div class="res-main"><strong>${x.q}</strong><span class="tag out">Com defeito</span><div class="line">${esc(x.texto)} · desde ${fmt(x.ini)}</div></div>
+    <div class="res-act"><label class="muted">Corrigido em <input type="date" id="fim-${x.id}" value="${hoje}" min="${x.ini}"></label><button class="btn sm primary" data-act="def-fix" data-id="${x.id}">Marcar corrigido</button>${del(x)}</div></div>`).join('')||'<p class="muted">Nenhum defeito em aberto.</p>'}
+  ${ok.length?`<h2 style="margin-top:18px">Corrigidos <small>${ok.length}</small></h2>`+ok.map(x=>`<div class="res"><div class="res-main"><strong>${x.q}</strong><span class="tag now">Corrigido</span><div class="line">${esc(x.texto)} · defeito em ${fmt(x.ini)} · corrigido em ${fmt(x.fim)}</div></div><div class="res-act">${del(x)}</div></div>`).join(''):''}
+  </section>`;
+}
+document.addEventListener('input',ev=>{const k={'def-q':'q','def-texto':'texto','def-data':'data'}[ev.target.id];if(k)rascunho[k]=ev.target.value});
+document.addEventListener('click',ev=>{
+  const b=ev.target.closest('[data-act^="def-"]');if(!b)return;
+  const a=b.dataset.act,id=b.dataset.id;
+  const executar=(titulo,fn)=>protegido(titulo,async()=>{try{await fn()}catch(e){aviso(e.message||'Não foi possível salvar.')}});
+  if(a==='def-add'){
+    const q=+$('#def-q').value,texto=$('#def-texto').value.trim(),ini=$('#def-data').value;
+    if(!q||!texto||!ini){aviso('Informe o quarto, o defeito e a data.');return}
+    executar('Senha para incluir o defeito',async()=>{await gravarDefeito({id:newId(),q,texto,ini,fim:''});rascunho.q=rascunho.texto=rascunho.data='';render();aviso('Defeito incluído no quarto '+q+'.')});
+  }else if(a==='def-fix'){
+    const x=DEFEITOS.find(d=>d.id===id),fim=$('#fim-'+id).value;if(!x)return;
+    if(!fim||fim<x.ini){aviso('A data da correção não pode ser anterior à do defeito.');return}
+    executar('Senha para marcar como corrigido',async()=>{await gravarDefeito({...x,fim});aviso('Quarto '+x.q+': defeito corrigido.')});
+  }else if(a==='def-enviar'){
+    executar('Senha para enviar os defeitos',async()=>{for(const d of pendentes())await gravarDefeito(d);LOCAIS=[];guardarLocais();render();aviso('Defeitos enviados para a planilha.')});
+  }else if(a==='def-del')executar('Senha para excluir o defeito',()=>gravarDefeito(null,id));
+});
 
 render();
 init();
