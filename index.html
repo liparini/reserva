@@ -290,7 +290,11 @@ const ymd=d=>d.getUTCFullYear()+'-'+pad(d.getUTCMonth()+1)+'-'+pad(d.getUTCDate(
 const parse=s=>{const [y,m,d]=s.split('-').map(Number);return new Date(Date.UTC(y,m-1,d))};
 const addDays=(s,n)=>{const d=parse(s);d.setUTCDate(d.getUTCDate()+n);return ymd(d)};
 const diff=(a,b)=>Math.round((parse(b)-parse(a))/864e5);
-const todayStr=()=>{const n=new Date();return n.getFullYear()+'-'+pad(n.getMonth()+1)+'-'+pad(n.getDate())};
+// Data e hora sempre no horário de Brasília (vale para Nova União/MG), mesmo que o aparelho esteja em outro fuso
+const FUSO='America/Sao_Paulo';
+const relogio=new Intl.DateTimeFormat('en-US',{timeZone:FUSO,year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+const agora=(d=new Date())=>{const p={};relogio.formatToParts(d).forEach(x=>p[x.type]=x.value);return {data:p.year+'-'+p.month+'-'+p.day,h:+p.hour,hm:p.hour+':'+p.minute}};
+const todayStr=()=>agora().data;
 const fmt=s=>{const [y,m,d]=s.split('-');return d+'/'+m+'/'+y};
 const fmtS=s=>{const [,m,d]=s.split('-');return d+'/'+m};
 const dim=(y,m)=>new Date(Date.UTC(y,m+1,0)).getUTCDate();
@@ -477,7 +481,7 @@ function render(){
   document.querySelectorAll('#tabs button').forEach(b=>b.setAttribute('aria-selected',b.dataset.v===state.tab));
   const sy=$('#sync');
   sy.className='sync'+(store.mode==='api'&&!store.err?' ok':'');
-  sy.lastElementChild.textContent=store.err||(store.mode==='api'?(store.quando?'Planilha · atualizado '+store.quando.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'}):'Conectando à planilha…'):'Modo demonstração (dados só neste navegador)');
+  sy.lastElementChild.textContent=store.err||(store.mode==='api'?(store.quando?'Planilha · atualizado '+store.quando.toLocaleTimeString('pt-BR',{timeZone:FUSO,hour:'2-digit',minute:'2-digit'}):'Conectando à planilha…'):'Modo demonstração (dados só neste navegador)');
 }
 function effP(){return state.tab==='mapa'?'mes':state.period}
 function toolbarHTML(){
@@ -746,7 +750,7 @@ async function submitForm(ev){
 
 /* ---------- Troca de quarto e check-out antecipado ---------- */
 let sw=null,SAI_LOC={};try{SAI_LOC=JSON.parse(localStorage.getItem('hotel-saidas-v1')||'{}')}catch(e){}
-const isFim=r=>!!r.saiu||r.out<todayStr()||(r.out===todayStr()&&!r.chegou&&new Date().getHours()>=12);
+const isFim=r=>!!r.saiu||r.out<todayStr()||(r.out===todayStr()&&!r.chegou&&agora().h>=12);
 const MOTIVOS=['Ar-condicionado com defeito','Problema hidráulico','Barulho','Manutenção/limpeza','Pedido do hóspede','Upgrade'];
 const acoes=(r,fim,hosp,t)=>(hosp?`<button class="btn sm" data-act="saida" data-id="${esc(r.id)}">Fazer check-out</button>`:'')+(fim?'':`<button class="btn sm" data-act="troca" data-id="${esc(r.id)}">Trocar quarto</button>`)+(r.saiu&&r.out>=t&&/\[Check-out registrado/.test(r.obs||'')?`<button class="btn sm" data-act="saidadesf" data-id="${esc(r.id)}">Desfazer check-out</button>`:'');
 function closeSw(){sw=null;const e=$('#sw');e.hidden=true;e.innerHTML='';document.body.classList.remove('lock')}
@@ -814,7 +818,7 @@ async function submitSaida(ev){
     const r=reservas.find(x=>x.id===sw.id);if(!r)throw new Error('Reserva não encontrada.');
     const t=todayStr(),n=new Date(),out=r.out>t?t:r.out;
     if(out<=r.in)throw new Error('O hóspede chegou hoje; para cancelar a estadia use Editar ou Excluir.');
-    const ex=(sw.obs||'').trim(),log='[Check-out registrado em '+fmtS(t)+' às '+pad(n.getHours())+':'+pad(n.getMinutes())+(out<r.out?' · saída prevista '+fmtS(r.out):'')+(ex?' · '+ex:'')+']';
+    const ex=(sw.obs||'').trim(),log='[Check-out registrado em '+fmtS(t)+' às '+agora(n).hm+(out<r.out?' · saída prevista '+fmtS(r.out):'')+(ex?' · '+ex:'')+']';
     const {id,...d}=r;await save(id,{...d,out,saiu:n.toISOString(),obs:(r.obs?r.obs.trim()+'\n':'')+log,atualizadoEm:n.toISOString()});ok=true})}
   catch(e){err.textContent=(e&&e.message)||'Não foi possível registrar.'}
   if(ok){closeSw();aviso('Check-out registrado. Quartos liberados.')}else btn.disabled=false;
@@ -911,7 +915,7 @@ function saidasHTML(){
     const tag=r.saiu?['out','Check-out']:d<hoje?['out','Check-out']:!r.chegou?['next','Chegada não marcada']:['now',d===hoje?'Aguardando check-out':'Sai neste dia'];
     const botao=d===hoje&&r.chegou&&!r.saiu?`<button class="btn sm primary" data-act="saida" data-id="${esc(r.id)}">Fazer check-out</button>`:'';
     return `<article class="res"><div class="res-main"><strong>${esc(r.hospede)}</strong><span class="tag ${tag[0]}">${tag[1]}</span>
-      <div class="line">Quartos <b>${(r.quartos||[]).join(', ')}</b> · entrada ${fmt(r.in)}${r.tel?' · '+esc(r.tel):''}</div>
+      <div class="line">Quartos <b>${(r.quartos||[]).join(', ')}</b> · entrada ${fmt(r.in)}${r.saiu&&!isNaN(Date.parse(r.saiu))?' · saída às <b>'+agora(new Date(r.saiu)).hm+'</b>':''}${r.tel?' · '+esc(r.tel):''}</div>
       ${payLine(r)?`<div class="hl">${payLine(r)}</div>`:''}</div>
       <div class="res-act">${botao}<button class="btn sm" data-act="edit" data-id="${esc(r.id)}">Editar</button></div></article>`;
   }).join('');
