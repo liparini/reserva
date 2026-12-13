@@ -908,7 +908,7 @@ function saidasHTML(){
   const d=state.date,hoje=todayStr();
   const lista=reservas.filter(r=>saiEm(r,d)&&(!state.tipo||(r.quartos||[]).some(n=>ROOM_MAP[n]&&ROOM_MAP[n].tipo===state.tipo)));
   const itens=lista.map(r=>{
-    const tag=r.saiu?['out','Check-out feito']:d<hoje?['out','Saiu']:!r.chegou?['next','Chegada não marcada']:['now',d===hoje?'Aguardando check-out':'Sai neste dia'];
+    const tag=r.saiu?['out','Check-out']:d<hoje?['out','Check-out']:!r.chegou?['next','Chegada não marcada']:['now',d===hoje?'Aguardando check-out':'Sai neste dia'];
     const botao=d===hoje&&r.chegou&&!r.saiu?`<button class="btn sm primary" data-act="saida" data-id="${esc(r.id)}">Fazer check-out</button>`:'';
     return `<article class="res"><div class="res-main"><strong>${esc(r.hospede)}</strong><span class="tag ${tag[0]}">${tag[1]}</span>
       <div class="line">Quartos <b>${(r.quartos||[]).join(', ')}</b> · entrada ${fmt(r.in)}${r.tel?' · '+esc(r.tel):''}</div>
