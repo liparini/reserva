@@ -610,7 +610,7 @@ function listItems(){
     if(state.tipo&&!(r.quartos||[]).some(n=>ROOM_MAP[n]&&ROOM_MAP[n].tipo===state.tipo))return false;
     if(q&&!(`${r.hospede} ${r.tel||''} ${(r.quartos||[]).join(' ')} ${r.obs||''}`.toLowerCase().includes(q)))return false;
     return true;
-  }).sort((a,b)=>a.in.localeCompare(b.in)||a.out.localeCompare(b.out));
+  }).sort((a,b)=>{const g=r=>(!r.chegou&&!isFim(r))?0:1;return g(a)-g(b)||a.in.localeCompare(b.in)||a.out.localeCompare(b.out)});
   if(!rs.length)return `<div class="empty"><b>Nenhuma reserva ${state.todas?'encontrada':'neste período'}</b>${reservas.length?'Mude o período, o tipo ou a busca.':'Clique em “Nova reserva” para cadastrar a primeira.'}</div>`;
   const nq=rs.reduce((a,r)=>a+(r.quartos||[]).length,0);
   return `<p class="muted" style="margin:0 0 4px">${rs.length} ${plural(rs.length,'reserva','reservas')} · ${nq} ${plural(nq,'quarto','quartos')}</p>`+rs.map(r=>{
@@ -664,6 +664,20 @@ function mapaHTML(){
 }
 
 /* ---------- Formulário de reserva ---------- */
+function clientes(){
+  const m=new Map();
+  reservas.slice().sort((a,b)=>(a.atualizadoEm||'').localeCompare(b.atualizadoEm||'')).forEach(r=>{
+    const n=String(r.hospede||'').trim();if(!n)return;
+    const k=n.toLowerCase(),o=m.get(k);
+    m.set(k,{nome:n,tel:String(r.tel||'').trim()||(o&&o.tel)||''});
+  });
+  return [...m.values()].sort((a,b)=>a.nome.localeCompare(b.nome,'pt-BR'));
+}
+function clMsg(){
+  const el=$('#f-clmsg');if(!el||!form)return;
+  const n=(form.hospede||'').trim().toLowerCase();
+  el.textContent=!n?'Digite para ver clientes já cadastrados ou escreva um nome novo.':clientes().some(c=>c.nome.toLowerCase()===n)?'Cliente já cadastrado.':'Cliente novo: será cadastrado ao salvar a reserva.';
+}
 function openForm(r,pre){
   const inn=r?r.in:(pre&&pre.in)||state.date;
   form=r?{id:r.id,hospede:r.hospede,tel:r.tel||'',in:r.in,out:r.out,obs:r.obs||'',valor:(r.valor===null||r.valor===undefined)?'':r.valor,pagamento:r.pagamento||'',preferido:r.preferido||'',quartos:[...(r.quartos||[])],ind:[...(r.individuais||[])]}
@@ -673,7 +687,9 @@ function openForm(r,pre){
   <form class="drawer" id="f" autocomplete="off" role="dialog" aria-modal="true" aria-label="${r?'Editar reserva':'Nova reserva'}">
     <header><h2>${r?'Editar reserva':'Nova reserva'}</h2><button type="button" class="x" data-act="close" aria-label="Fechar">×</button></header>
     <div class="body">
-      <label class="fld">Hóspede / responsável<input type="text" id="f-hospede" value="${esc(form.hospede)}" required></label>
+      <label class="fld">Hóspede / responsável<input type="text" id="f-hospede" list="f-clientes" value="${esc(form.hospede)}" required></label>
+      <datalist id="f-clientes">${clientes().map(c=>`<option value="${esc(c.nome)}" label="${esc(c.tel)}"></option>`).join('')}</datalist>
+      <p class="hint" id="f-clmsg" style="margin-top:-8px"></p>
       <label class="fld">Telefone<input type="tel" id="f-tel" value="${esc(form.tel)}"></label>
       <div class="row2"><label class="fld">Check-in (a partir das 12h)<input type="date" id="f-in" value="${form.in}" required></label>
       <label class="fld">Check-out (até as 12h)<input type="date" id="f-out" value="${form.out}" required></label></div>
@@ -688,7 +704,7 @@ function openForm(r,pre){
   </form>`;
   document.body.classList.add('lock');
   renderPicker();
-  setTimeout(()=>{const i=$('#f-hospede');i&&i.focus()},30);
+  clMsg();setTimeout(()=>{const i=$('#f-hospede');i&&i.focus()},30);
 }
 function closeForm(){form=null;authPwd='';const d=$('#drawer');d.hidden=true;d.innerHTML='';document.body.classList.remove('lock')}
 function renderPicker(note){
@@ -723,6 +739,11 @@ function onFormInput(ev){
   const k=map[ev.target.id];if(!k)return;
   form[k]=ev.target.value;
   if(k==='preferido'){renderPref();return}
+  if(k==='hospede'){
+    const c=clientes().find(x=>x.nome.toLowerCase()===form.hospede.trim().toLowerCase());
+    if(c&&c.tel&&!form.tel.trim()){form.tel=c.tel;$('#f-tel').value=c.tel}
+    clMsg();return;
+  }
   if(k==='in'||k==='out'){
     if(k==='in'&&form.in&&(!form.out||form.out<=form.in)){form.out=addDays(form.in,1);$('#f-out').value=form.out}
     let note='';
@@ -926,11 +947,25 @@ function saidasHTML(){
   return `<section class="panel"><h2>Check-outs do dia <small>${lista.length} ${plural(lista.length,'reserva','reservas')}</small></h2>${itens||'<p class="muted" style="margin:0">Ninguém sai neste dia.</p>'}</section>`;
 }
 
+function chegadasHTML(){
+  const d=state.date;
+  const lista=reservas.filter(r=>r.in===d&&!r.chegou&&!r.saiu&&(!state.tipo||(r.quartos||[]).some(n=>ROOM_MAP[n]&&ROOM_MAP[n].tipo===state.tipo)))
+    .sort((a,b)=>String(a.hospede).localeCompare(String(b.hospede),'pt-BR'));
+  const itens=lista.map(r=>`<article class="res"><div class="res-main"><strong>${esc(r.hospede)}</strong><span class="tag next">Reservado</span>
+    <div class="line">Saída em <b>${fmt(r.out)}</b>${r.tel?' · '+esc(r.tel):''}</div>
+    <div class="hl">${groupRooms(r)}</div>
+    ${prefChip(r)?`<div class="hl">${prefChip(r)}</div>`:''}
+    ${payLine(r)?`<div class="hl">${payLine(r)}</div>`:''}
+    ${r.obs?`<div class="line ob"><b>Observação:</b> ${esc(r.obs)}</div>`:''}</div>
+    <div class="res-act"><button class="btn sm primary" data-act="chegou" data-id="${esc(r.id)}">Marcar chegada</button><button class="btn sm" data-act="edit" data-id="${esc(r.id)}">Editar</button></div></article>`).join('');
+  return `<section class="panel"><h2>Chegadas do dia <small>${lista.length} ${plural(lista.length,'reserva aguardando check-in','reservas aguardando check-in')}</small></h2>${itens||'<p class="muted" style="margin:0">Nenhuma reserva aguardando check-in neste dia.</p>'}</section>`;
+}
+
 const painelOriginal=painelHTML;
 painelHTML=function(){
   const html=painelOriginal();
   if(state.period!=='dia')return html;
-  return html.replace('<section class="panel"><h2>Por tipo de quarto',m=>saidasHTML()+m);
+  return html.replace('<section class="panel"><h2>Por tipo de quarto',m=>chegadasHTML()+saidasHTML()+m);
 };
 
 /* ---------- Defeitos dos quartos (salvos na planilha) ---------- */
