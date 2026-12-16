@@ -401,6 +401,9 @@ function pedirSenha(titulo,validar,obrigatoria){
 }
 const MSG_BLOQ='Muitas tentativas erradas. Tente de novo em alguns minutos.';
 async function autorizar(titulo){
+  if(!/excluir/i.test(titulo))return '';   // só pede senha quando o título fala em excluir
+  if(!CONFIG.API_URL)return '';
+  if(senhaCache&&senhaCache.exp>Date.now())return senhaCache.v;
   if(!CONFIG.API_URL)return '';
   if(senhaCache&&senhaCache.exp>Date.now())return senhaCache.v;
   const p=await pedirSenha(titulo,async p=>{
