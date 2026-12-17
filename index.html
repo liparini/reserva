@@ -180,6 +180,8 @@ td.free.none{color:var(--bad)}
 .row2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 .hint{color:var(--muted);font-size:.86rem;margin:0}
 .pk-sum{background:var(--accent-soft);border-radius:9px;padding:9px 12px;font-size:.9rem;position:sticky;top:-18px;z-index:3}
+.oferta{background:color-mix(in srgb,var(--warn) 22%,var(--surface));border-radius:8px;padding:10px 12px;font-size:.9rem;line-height:1.8}
+.oferta[hidden]{display:none}
 .pk-note{color:var(--warn);font-size:.84rem;margin:6px 0 0}
 .pk-type{padding:10px 0;border-bottom:1px solid var(--line)}
 .pk-head{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:8px}
@@ -669,7 +671,7 @@ function clientes(){
   reservas.slice().sort((a,b)=>(a.atualizadoEm||'').localeCompare(b.atualizadoEm||'')).forEach(r=>{
     const n=String(r.hospede||'').trim();if(!n)return;
     const k=n.toLowerCase(),o=m.get(k);
-    m.set(k,{nome:n,tel:String(r.tel||'').trim()||(o&&o.tel)||''});
+    m.set(k,{nome:n,tel:String(r.tel||'').trim()||(o&&o.tel)||'',pref:(ROOM_MAP[+r.preferido]?+r.preferido:0)||(o&&o.pref)||0});
   });
   return [...m.values()].sort((a,b)=>a.nome.localeCompare(b.nome,'pt-BR'));
 }
@@ -678,19 +680,51 @@ function clMsg(){
   const n=(form.hospede||'').trim().toLowerCase();
   el.textContent=!n?'Digite para ver clientes já cadastrados ou escreva um nome novo.':clientes().some(c=>c.nome.toLowerCase()===n)?'Cliente já cadastrado.':'Cliente novo: será cadastrado ao salvar a reserva.';
 }
+// Ao escolher outro cliente, atualiza telefone e quarto favorito com os dados dele
+function aplicarCliente(){
+  const k=(form.hospede||'').trim().toLowerCase();if(k===form.ult)return;form.ult=k;
+  const c=clientes().find(x=>x.nome.toLowerCase()===k);
+  const outro=!!(c&&form.dono&&form.dono!==k);
+  // telefone: só preenche se o cliente tiver o dado; nunca deixa o número do cliente anterior
+  if(c&&c.tel){if(k!==form.dono||!form.tel){form.tel=c.tel}form.telDe=c.tel}
+  else{if(outro||(form.telDe&&form.tel===form.telDe))form.tel='';form.telDe=''}
+  // quarto favorito da reserva anterior
+  const pref=c&&c.pref?c.pref:0;
+  if(form.prefAdd&&form.prefAdd!==pref){form.quartos=form.quartos.filter(n=>n!==form.prefAdd);form.prefAdd=0}
+  if(pref){if(k!==form.dono||!form.preferido)form.preferido=pref;form.prefDe=pref}
+  else{if(outro||(form.prefDe&&+form.preferido===form.prefDe))form.preferido='';form.prefDe=0}
+  if(c)form.dono=k;
+  $('#f-tel').value=form.tel;
+  renderPicker();
+}
+function renderOferta(){
+  const el=$('#f-oferta');if(!el||!form)return;
+  const k=(form.hospede||'').trim().toLowerCase(),c=clientes().find(x=>x.nome.toLowerCase()===k),n=c?c.pref:0;
+  if(!n){el.hidden=true;el.innerHTML='';return}
+  const ok=form.in&&form.out&&form.out>form.in,titulo=`★ Quarto favorito deste cliente: <b>${n}</b> · ${esc(ROOM_MAP[n].tipo)}`;
+  let h;
+  if(form.quartos.includes(n))h=`${titulo}<br>Já incluído nesta reserva.`;
+  else if(!ok)h=`${titulo}<br>Informe as datas para ver se está vago.`;
+  else if(occupiedSet(form.in,form.out,form.id).has(n))h=`${titulo}<br><b>Ocupado</b> nas datas escolhidas.`;
+  else h=`${titulo}<br><b>Está vago</b> nas datas escolhidas. <button type="button" class="btn sm primary" data-act="addfav" data-n="${n}">Reservar o quarto ${n}</button>`;
+  el.hidden=false;el.innerHTML=h;
+}
 function openForm(r,pre){
   const inn=r?r.in:(pre&&pre.in)||state.date;
   form=r?{id:r.id,hospede:r.hospede,tel:r.tel||'',in:r.in,out:r.out,obs:r.obs||'',valor:(r.valor===null||r.valor===undefined)?'':r.valor,pagamento:r.pagamento||'',preferido:r.preferido||'',quartos:[...(r.quartos||[])],ind:[...(r.individuais||[])]}
         :{id:null,hospede:'',tel:'',in:inn,out:addDays(inn,1),obs:'',valor:'',pagamento:'Pagamento no check-in',preferido:'',quartos:(pre&&pre.rooms)||[],ind:[]};
+  const dono=String(form.hospede||'').trim().toLowerCase();
+  Object.assign(form,{dono,ult:dono,telDe:form.tel,prefDe:+form.preferido||0,prefAdd:0});
   const d=$('#drawer');d.hidden=false;
   d.innerHTML=`<div class="scrim" data-act="close"></div>
   <form class="drawer" id="f" autocomplete="off" role="dialog" aria-modal="true" aria-label="${r?'Editar reserva':'Nova reserva'}">
     <header><h2>${r?'Editar reserva':'Nova reserva'}</h2><button type="button" class="x" data-act="close" aria-label="Fechar">×</button></header>
     <div class="body">
       <label class="fld">Hóspede / responsável<input type="text" id="f-hospede" list="f-clientes" value="${esc(form.hospede)}" required></label>
-      <datalist id="f-clientes">${clientes().map(c=>`<option value="${esc(c.nome)}" label="${esc(c.tel)}"></option>`).join('')}</datalist>
+      <datalist id="f-clientes">${clientes().map(c=>`<option value="${esc(c.nome)}"></option>`).join('')}</datalist>
       <p class="hint" id="f-clmsg" style="margin-top:-8px"></p>
       <label class="fld">Telefone<input type="tel" id="f-tel" value="${esc(form.tel)}"></label>
+      <div id="f-oferta" class="oferta" role="status" hidden></div>
       <div class="row2"><label class="fld">Check-in (a partir das 12h)<input type="date" id="f-in" value="${form.in}" required></label>
       <label class="fld">Check-out (até as 12h)<input type="date" id="f-out" value="${form.out}" required></label></div>
       <p class="hint" id="f-noites"></p>
@@ -728,6 +762,7 @@ function vendaHTML(t,rs){
   return `<div><p class="hint" style="margin:8px 0 0">Como vender cada quarto:</p>${sel.map(r=>{const i=form.ind.includes(r.n);return `<div class="vrow"><b>${r.n}</b><span class="seg"><button type="button" data-act="modo" data-v="dup" data-n="${r.n}" aria-pressed="${!i}">Duplo</button><button type="button" data-act="modo" data-v="ind" data-n="${r.n}" aria-pressed="${i}">Individual</button></span></div>`}).join('')}</div>`;
 }
 function renderPref(){
+  renderOferta();
   const s=$('#f-pref'),m=$('#f-prefmsg');if(!s||!form)return;
   const ok=form.in&&form.out&&form.out>form.in,occ=ok?occupiedSet(form.in,form.out,form.id):new Set(),pn=+form.preferido||0;
   s.innerHTML='<option value="">Sem preferência</option>'+ROOMS.map(r=>`<option value="${r.n}"${pn===r.n?' selected':''}>${r.n} · ${esc(r.tipo)}${occ.has(r.n)?' (ocupado nas datas)':''}</option>`).join('');
@@ -740,8 +775,7 @@ function onFormInput(ev){
   form[k]=ev.target.value;
   if(k==='preferido'){renderPref();return}
   if(k==='hospede'){
-    const c=clientes().find(x=>x.nome.toLowerCase()===form.hospede.trim().toLowerCase());
-    if(c&&c.tel&&!form.tel.trim()){form.tel=c.tel;$('#f-tel').value=c.tel}
+    aplicarCliente();
     clMsg();return;
   }
   if(k==='in'||k==='out'){
@@ -903,6 +937,7 @@ document.addEventListener('click',ev=>{
   else if(a==='delok'){const id=b.dataset.id;protegido('Senha para excluir a reserva',async p=>{try{await remove(id,p);aviso('Reserva excluída.')}catch(e){aviso(e.message)}state.del=null;render()});return}
   else if(a==='close'){closeForm();return}
   else if(a==='addpref'){const n=+form.preferido;if(n&&!form.quartos.includes(n))form.quartos.push(n);renderPicker();return}
+  else if(a==='addfav'){const n=+b.dataset.n;if(!form.quartos.includes(n)){form.quartos.push(n);form.prefAdd=n}form.preferido=n;form.prefDe=n;renderPicker();return}
   else if(a==='toggle'){
     const n=+b.dataset.n,i=form.quartos.indexOf(n);i>=0?form.quartos.splice(i,1):form.quartos.push(n);renderPicker();return}
   else if(a==='inc'||a==='dec'){
